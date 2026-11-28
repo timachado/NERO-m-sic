@@ -271,7 +271,7 @@ internal fun DiscoveryScreen(offline: Boolean, canPlay: Boolean, searchOnly:Bool
         items(list,key={it.id}) { track ->
             val isSaved = saved.any { it.id == track.id }
             Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface ,RoundedCornerShape(14.dp)).padding(12.dp)) {
-                Row(verticalAlignment=Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().neroTrackTap("commons:"+track.id,canPlay,track.title){val uri=if(isSaved)Uri.fromFile(audioFile(context,track))else Uri.parse(track.url);onPlay(track.item(uri))},verticalAlignment=Alignment.CenterVertically) {
                     Icon(Icons.Default.MusicNote,null,tint=MaterialTheme.colorScheme.secondary,modifier=Modifier.size(32.dp))
                     Column(Modifier.weight(1f).padding(horizontal=10.dp)) {
                         Text(track.title,maxLines=2,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.Medium)
