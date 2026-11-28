@@ -1,15 +1,15 @@
 // DRAFT ONLY. No deployment or paid calls until owner authorizes pilot budget.
-import {validLyricWav,transcribeLyrics} from "./openai.mjs";
+import {validLyricWav,transcribeLyrics} from "./gemini.mjs";
 const reply=(status:number,body:unknown)=>new Response(JSON.stringify(body),{status,headers:{"content-type":"application/json","cache-control":"no-store"}});
 const MAX=9600044;
 Deno.serve(async(req:Request)=>{
   if(req.method!=="POST")return reply(405,{status:"unavailable"});
-  const key=Deno.env.get("OPENAI_API_KEY");
+  const key=Deno.env.get("GEMINI_API_KEY");
   const url=Deno.env.get("SUPABASE_URL");
   const service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   // Reuse the existing private pilot account allowlist, not its quota.
   const allow=new Set((Deno.env.get("NERO_IDENTIFY_PILOT_UIDS")||"").split(",").map(s=>s.trim()).filter(Boolean));
-  if(!key||!url||!service||!allow.size)return reply(503,{status:"unavailable"});
+  if(Deno.env.get("NERO_LYRICS_FREE_PILOT_CONFIRMED")!=="true"||!key||!url||!service||!allow.size)return reply(503,{status:"unavailable"});
   const auth=req.headers.get("authorization")||"";
   if(!/^Bearer [A-Za-z0-9_.-]{20,8192}$/.test(auth))return reply(401,{status:"unavailable"});
   if(req.headers.get("x-nero-lyrics-consent")!=="v1")return reply(400,{status:"consent_required"});
@@ -50,7 +50,7 @@ Deno.serve(async(req:Request)=>{
     if(!reserve.ok)return reply(503,{status:"unavailable"});
     if(await reserve.json()!==true)return reply(429,{status:"limit"});
     const result=await transcribeLyrics(audio,key,{format:true});
-    return reply(result.status==="unavailable"?503:200,result);
+    return reply(result.status==="limit"?429:result.status==="access_unavailable"?403:result.status==="unavailable"?503:200,result);
   }catch{return reply(503,{status:"unavailable"});}
   finally{buffer?.fill(0);}
 });
