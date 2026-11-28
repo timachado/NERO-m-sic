@@ -135,10 +135,10 @@ internal fun LyricsScreen(mediaId:String,title:String,artist:String,position:Lon
             Text(notice?:"Letra indisponível para esta gravação.",color=Color.LightGray)
             if(OnlineLyrics.enabled&&seconds>0)TextButton(onClick={revision++}){Text("Tentar novamente")}
             if(title.isNotBlank()&&artist.isNotBlank())TextButton(onClick={
-                val url=Uri.parse("https://www.google.com/search").buildUpon().appendQueryParameter("q",(title+" "+displayArtistName(artist)+" letra").take(300)).build()
+                val url=Uri.parse("https://www.google.com/search").buildUpon().appendQueryParameter("q","site:lyrics.lyricfind.com "+(title+" "+displayArtistName(artist)).take(250)).build()
                 try{context.startActivity(Intent(Intent.ACTION_VIEW,url))}
                 catch(_:Exception){notice="Não há navegador disponível."}
-            }){Text("Consultar fonte externa (opcional)")}
+            }){Text("Consultar catálogo LyricFind (opcional)")}
             Spacer(Modifier.weight(1f))
         }else{
             LazyColumn(state=state,modifier=Modifier.weight(1f).fillMaxWidth(),contentPadding=PaddingValues(vertical=18.dp),verticalArrangement=Arrangement.spacedBy(15.dp)){
