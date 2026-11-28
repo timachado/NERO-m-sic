@@ -30,6 +30,7 @@ on:
       - candidate/nero-player-234
       - candidate/nero-player-235
       - candidate/nero-player-236
+      - candidate/nero-player-237
   workflow_dispatch:
 permissions:
   contents: read
@@ -38,7 +39,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   release:
-    if: github.ref == 'refs/heads/candidate/nero-player-236' || github.ref == 'refs/heads/candidate/nero-player-235' || github.ref == 'refs/heads/candidate/nero-player-234' || github.ref == 'refs/heads/candidate/nero-player-233' || github.ref == 'refs/heads/candidate/nero-player-232' || github.ref == 'refs/heads/candidate/nero-player-231' || github.ref == 'refs/heads/candidate/nero-player-230' || github.ref == 'refs/heads/candidate/nero-player-229' || github.ref == 'refs/heads/candidate/nero-player-228' || github.ref == 'refs/heads/candidate/nero-player-226' || github.ref == 'refs/heads/candidate/nero-player-225' || github.ref == 'refs/heads/candidate/nero-player-224' || github.ref == 'refs/heads/candidate/nero-player-223' || github.ref == 'refs/heads/candidate/nero-player-222' || github.ref == 'refs/heads/candidate/nero-player-221' || github.ref == 'refs/heads/candidate/nero-player-220' || github.ref == 'refs/heads/candidate/nero-player-219' || github.ref == 'refs/heads/candidate/nero-player-218' || github.ref == 'refs/heads/candidate/nero-player-217' || github.ref == 'refs/heads/candidate/nero-player-216' || github.ref == 'refs/heads/candidate/nero-player-215' || github.ref == 'refs/heads/candidate/nero-player-214' || github.ref == 'refs/heads/candidate/nero-player-213' || github.ref == 'refs/heads/candidate/nero-player-212' || github.ref == 'refs/heads/candidate/nero-player-211' || github.ref == 'refs/heads/candidate/nero-player-210' || github.ref == 'refs/heads/feat/nero-connect' || github.ref == 'refs/heads/experiment/nero-together-sync' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    if: github.ref == 'refs/heads/candidate/nero-player-237' || github.ref == 'refs/heads/candidate/nero-player-236' || github.ref == 'refs/heads/candidate/nero-player-235' || github.ref == 'refs/heads/candidate/nero-player-234' || github.ref == 'refs/heads/candidate/nero-player-233' || github.ref == 'refs/heads/candidate/nero-player-232' || github.ref == 'refs/heads/candidate/nero-player-231' || github.ref == 'refs/heads/candidate/nero-player-230' || github.ref == 'refs/heads/candidate/nero-player-229' || github.ref == 'refs/heads/candidate/nero-player-228' || github.ref == 'refs/heads/candidate/nero-player-226' || github.ref == 'refs/heads/candidate/nero-player-225' || github.ref == 'refs/heads/candidate/nero-player-224' || github.ref == 'refs/heads/candidate/nero-player-223' || github.ref == 'refs/heads/candidate/nero-player-222' || github.ref == 'refs/heads/candidate/nero-player-221' || github.ref == 'refs/heads/candidate/nero-player-220' || github.ref == 'refs/heads/candidate/nero-player-219' || github.ref == 'refs/heads/candidate/nero-player-218' || github.ref == 'refs/heads/candidate/nero-player-217' || github.ref == 'refs/heads/candidate/nero-player-216' || github.ref == 'refs/heads/candidate/nero-player-215' || github.ref == 'refs/heads/candidate/nero-player-214' || github.ref == 'refs/heads/candidate/nero-player-213' || github.ref == 'refs/heads/candidate/nero-player-212' || github.ref == 'refs/heads/candidate/nero-player-211' || github.ref == 'refs/heads/candidate/nero-player-210' || github.ref == 'refs/heads/feat/nero-connect' || github.ref == 'refs/heads/experiment/nero-together-sync' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     environment: nero-release
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -78,7 +79,7 @@ jobs:
           PY
       - name: Build unsigned release, lint and unit tests
         env:
-          NERO_ONLINE_LYRICS_PILOT: ${{ github.ref == 'refs/heads/candidate/nero-player-236' && 'true' || 'false' }}
+          NERO_ONLINE_LYRICS_PILOT: ${{ (github.ref == 'refs/heads/candidate/nero-player-236' || github.ref == 'refs/heads/candidate/nero-player-237') && 'true' || 'false' }}
           NERO_LYRICS_AI_ENABLED: ${{ (github.ref == 'refs/heads/candidate/nero-player-232' || github.ref == 'refs/heads/candidate/nero-player-233' || github.ref == 'refs/heads/candidate/nero-player-234' || github.ref == 'refs/heads/candidate/nero-player-235') && 'true' || 'false' }}
           NERO_IDENTIFY_ENABLED: ${{ (github.ref == 'refs/heads/candidate/nero-player-229' || github.ref == 'refs/heads/candidate/nero-player-230' || github.ref == 'refs/heads/candidate/nero-player-231' || github.ref == 'refs/heads/candidate/nero-player-232' || github.ref == 'refs/heads/candidate/nero-player-233' || github.ref == 'refs/heads/candidate/nero-player-234' || github.ref == 'refs/heads/candidate/nero-player-235') && 'true' || 'false' }}
           NERO_SUPABASE_URL: ${{ vars.NERO_SUPABASE_URL }}
@@ -90,7 +91,7 @@ jobs:
           for field in NERO_SUPABASE_URL NERO_SUPABASE_PUBLISHABLE_KEY NERO_GOOGLE_CLIENT_ID; do
             test -n "${!field}" || { echo "::error::Missing auth configuration: $field"; exit 1; }
           done
-          if [[ "$GITHUB_REF" == "refs/heads/candidate/nero-player-233" || "$GITHUB_REF" == "refs/heads/candidate/nero-player-234" || "$GITHUB_REF" == "refs/heads/candidate/nero-player-235" || "$GITHUB_REF" == "refs/heads/candidate/nero-player-236" ]]; then
+          if [[ "$GITHUB_REF" == "refs/heads/candidate/nero-player-233" || "$GITHUB_REF" == "refs/heads/candidate/nero-player-234" || "$GITHUB_REF" == "refs/heads/candidate/nero-player-235" || "$GITHUB_REF" == "refs/heads/candidate/nero-player-236" || "$GITHUB_REF" == "refs/heads/candidate/nero-player-237" ]]; then
             gradle :app:clean :app:assembleRelease --no-daemon --no-build-cache --max-workers=2 --stacktrace
             gradle :app:lintRelease :app:testReleaseUnitTest --no-daemon --max-workers=2 --stacktrace
           else
