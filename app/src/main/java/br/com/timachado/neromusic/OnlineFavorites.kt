@@ -72,7 +72,8 @@ internal fun FavoritesScreen(localTracks:List<Track>,online:List<OnlineRef>,read
             if(rows.isEmpty())Text("Toque no coração de uma música para salvá-la aqui.",color=Color.LightGray)
         }
         items(rows,key={it.id}){row->
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            val index=playable.indexOfFirst{it.id==row.id}
+            Row(Modifier.fillMaxWidth().neroTrackTap(queue.getOrNull(index)?.mediaId,canPlay||index<0,row.title){if(index>=0)onQueue(queue,index)else onSearch(row.title+" "+row.artist)},verticalAlignment=Alignment.CenterVertically){
                 if(row.local!=null)LocalArtwork(row.local,Modifier.size(52.dp))
                 else Box(Modifier.size(52.dp),contentAlignment=Alignment.Center){
                     Icon(Icons.Default.MusicNote,null,tint=MaterialTheme.colorScheme.secondary )
@@ -94,7 +95,6 @@ internal fun FavoritesScreen(localTracks:List<Track>,online:List<OnlineRef>,read
                     }
                 }
                 IconButton(onClick={row.local?.let(onLocalRemove)?:row.online?.let(onOnlineRemove)}){Icon(Icons.Default.Favorite,"Retirar dos favoritos",tint=MaterialTheme.colorScheme.primary )}
-                val index=playable.indexOfFirst{it.id==row.id}
                 if(index>=0)NowTrackAction(queue[index].mediaId,canPlay){onQueue(queue,index)}
                 else IconButton(onClick={onSearch(row.title+" "+row.artist)}){Icon(Icons.Default.Search,"Encontrar no NERO")}
             }
