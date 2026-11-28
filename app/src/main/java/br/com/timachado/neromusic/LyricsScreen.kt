@@ -97,7 +97,7 @@ internal fun LyricsScreen(mediaId:String,title:String,artist:String,position:Lon
                 val match=OnlineLyrics.lookup(title,artist,seconds,force=revision>0)
                 if(match!=null){
                     lines=parseLyrics(match.text)
-                    if(lines.isNotEmpty())source=if(kotlin.math.abs(match.seconds-seconds)>2.0)"LRCLIB · letra sem confirmação da gravação" else "LRCLIB · consulta online"
+                    if(lines.isNotEmpty())source=if(kotlin.math.abs(match.seconds-seconds)>2.0)"LRCLIB · letra da música; pode variar nesta gravação" else "LRCLIB · consulta online"
                     else notice="Nenhuma letra compatível encontrada."
                 }else notice="Nenhuma letra compatível com esta gravação."
             }else if(OnlineLyrics.enabled&&seconds<=0)notice="Aguardando os dados da faixa."
@@ -105,6 +105,7 @@ internal fun LyricsScreen(mediaId:String,title:String,artist:String,position:Lon
             else notice="Título ou artista não identificado."
         }catch(e:CancellationException){throw e}
         catch(_:LyricsAuthException){notice="O serviço de letras recusou a consulta."}
+        catch(_:LyricsRateLimitException){notice="Limite temporário de consultas. Tente mais tarde."}
         catch(_:java.net.SocketTimeoutException){notice="O serviço de letras demorou a responder."}
         catch(_:java.io.IOException){notice="Falha de conexão com o serviço de letras."}
         catch(_:Exception){notice="Não foi possível consultar a letra agora."}

@@ -7,6 +7,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import android.os.SystemClock
 import org.json.JSONArray
+import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
@@ -14,6 +15,7 @@ import java.text.Normalizer
 import kotlin.math.abs
 
 internal class LyricsAuthException:Exception()
+internal class LyricsRateLimitException:Exception()
 internal data class LyricsMatch(val title:String,val artist:String,val seconds:Double,val text:String,val synced:Boolean)
 internal fun lyricsName(value:String):String=Normalizer.normalize(value.trim(),Normalizer.Form.NFD)
     .replace(Regex("\\p{M}+"),"").replace(Regex(" - Topic$",RegexOption.IGNORE_CASE),"")
@@ -31,22 +33,17 @@ internal fun chooseLyrics(title:String,artist:String,seconds:Long,rows:List<Lyri
         if(lyricTitleKey(row.title)!=lyricTitleKey(title)||lyricArtistKey(row.artist)!=lyricArtistKey(artist)||
             !row.seconds.isFinite()||abs(row.seconds-seconds)>2.0||!validLyricText(row.text))return@filter false
         val lines=parseLyrics(row.text)
-        lines.any{it.text.isNotBlank()}&&(!row.synced||lines.any{it.at!=null}&&lines.all{it.at==null||it.at<=seconds*1000L+2000L})
+        lines.any{it.text.isNotBlank()}&&(if(row.synced) lines.any{it.at!=null}&&lines.all{it.at==null||it.at<=seconds*1000L+2000L} else lines.all{it.at==null})
     }
     return matches.sortedWith(compareByDescending<LyricsMatch>{it.synced}.thenBy{abs(it.seconds-seconds)}).firstOrNull()
 }
-// Unverified recording: allow only consistent plain lyrics for identical title and artist.
-internal fun choosePlainLyrics(title:String,artist:String,rows:List<LyricsMatch>):LyricsMatch?{
+// Unverified recording: show only untimed text for exact song identity; never borrow timestamps.
+internal fun choosePlainLyrics(title:String,artist:String,seconds:Long,rows:List<LyricsMatch>):LyricsMatch?{
     if(title.isBlank()||artist.isBlank())return null
     val matching=rows.filter{!it.synced&&lyricTitleKey(it.title)==lyricTitleKey(title)&&
         lyricArtistKey(it.artist)==lyricArtistKey(artist)&&it.seconds.isFinite()&&it.seconds>0&&
         validLyricText(it.text)&&parseLyrics(it.text).let{lines->lines.isNotEmpty()&&lines.all{line->line.at==null}}}
-    fun plainKey(row:LyricsMatch)=parseLyrics(row.text).joinToString("\n"){lyricsName(it.text)}
-    val groups=matching.groupBy(::plainKey)
-    if(groups.size!=1)return null
-    val group=groups.values.firstOrNull()?:return null
-    if(group.map{it.seconds.toLong()}.distinct().size<2)return null
-    return group.first()
+    return matching.minByOrNull{abs(it.seconds-seconds)}
 }
 // Intended provider order: licensed LyricFind first, LRCLIB as fallback.
 // Only LRCLIB is wired in this pilot; no unofficial LyricFind endpoint is assumed.
@@ -82,7 +79,17 @@ internal object OnlineLyrics{
         val all=mutableListOf<LyricsMatch>()
         var failure:Exception?=null
         var succeeded=false
+        try{
+            all+=fetchRows(cleanTitle,cleanArtist,seconds)
+            succeeded=true
+            val exact=chooseLyrics(title,artist,seconds,all)
+            if(exact?.synced==true)return@withContext exact
+        }catch(e:kotlinx.coroutines.CancellationException){throw e}
+        catch(e:LyricsAuthException){throw e}
+        catch(e:LyricsRateLimitException){throw e}
+        catch(e:Exception){failure=e}
         for((queryTitle,queryArtist) in queries){
+            kotlinx.coroutines.delay(300L)
             try{
                 all+=fetchRows(queryTitle,queryArtist)
                 succeeded=true
@@ -90,22 +97,30 @@ internal object OnlineLyrics{
                 if(match?.synced==true)return@withContext match
             }catch(e:kotlinx.coroutines.CancellationException){throw e}
             catch(e:LyricsAuthException){throw e}
+            catch(e:LyricsRateLimitException){
+                val known=chooseLyrics(title,artist,seconds,all)?:choosePlainLyrics(title,artist,seconds,all)
+                if(known!=null)return@withContext known
+                throw e
+            }
             catch(e:Exception){failure=e}
         }
         if(!succeeded&&failure!=null)throw failure
-        chooseLyrics(title,artist,seconds,all)?:choosePlainLyrics(title,artist,all)
+        chooseLyrics(title,artist,seconds,all)?:choosePlainLyrics(title,artist,seconds,all)
     }
-    private fun fetchRows(title:String,artist:String):List<LyricsMatch>{
-        val uri=Uri.parse("https://lrclib.net/api/search").buildUpon()
+    private fun fetchRows(title:String,artist:String,seconds:Long?=null):List<LyricsMatch>{
+        val builder=Uri.parse(if(seconds!=null)"https://lrclib.net/api/get" else "https://lrclib.net/api/search").buildUpon()
             .appendQueryParameter("track_name",title.take(200))
-            .appendQueryParameter("artist_name",artist.take(200)).build()
+            .appendQueryParameter("artist_name",artist.take(200))
+        if(seconds!=null)builder.appendQueryParameter("duration",seconds.toString())
+        val uri=builder.build()
         val connection=URL(uri.toString()).openConnection() as HttpURLConnection
         connection.connectTimeout=10000;connection.readTimeout=15000;connection.instanceFollowRedirects=false
         connection.setRequestProperty("Accept","application/json")
-        connection.setRequestProperty("User-Agent","NERO Music/1.3.7 (https://github.com/timachado/NERO-m-sic)")
+        connection.setRequestProperty("User-Agent","NERO Music/1.3.8 (https://github.com/timachado/NERO-m-sic)")
         try{
             val status=connection.responseCode
             if(status==401||status==403)throw LyricsAuthException()
+            if(status==429)throw LyricsRateLimitException()
             if(status==404)return emptyList()
             check(status==200)
             val bytes=connection.inputStream.use{input->
@@ -113,7 +128,8 @@ internal object OnlineLyrics{
                 while(true){val n=input.read(buffer);if(n<0)break;require(out.size()+n<=1024*1024);out.write(buffer,0,n)}
                 out.toByteArray()
             }
-            val rows=JSONArray(bytes.toString(Charsets.UTF_8))
+            val payload=bytes.toString(Charsets.UTF_8)
+            val rows=if(seconds!=null)JSONArray().put(JSONObject(payload)) else JSONArray(payload)
             return (0 until minOf(rows.length(),50)).flatMap{i->
                 val row=rows.optJSONObject(i)?:return@flatMap emptyList<LyricsMatch>()
                 if(row.optBoolean("instrumental"))return@flatMap emptyList<LyricsMatch>()

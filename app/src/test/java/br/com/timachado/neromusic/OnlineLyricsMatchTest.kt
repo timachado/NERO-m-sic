@@ -34,14 +34,20 @@ class OnlineLyricsMatchTest{
         assertNull(chooseLyrics("Faixa (Ao Vivo)","Artista",180,listOf(row)))
         assertNull(chooseLyrics("Faixa (Remix)","Artista",180,listOf(row)))
     }
-    @Test fun plainFallbackRequiresAgreementAndNeverInventsTiming(){
-        val first=LyricsMatch("Faixa","Artista",180.0,"verso fictício",false)
-        val second=first.copy(seconds=190.0)
-        assertEquals(first,choosePlainLyrics("Faixa","Artista",listOf(first,second)))
-        assertNull(choosePlainLyrics("Faixa","Artista",listOf(first)))
-        assertNull(choosePlainLyrics("Faixa","Artista",listOf(first,second.copy(text="outro verso"))))
-        assertNull(choosePlainLyrics("Faixa (Ao Vivo)","Artista",listOf(first,second)))
-        assertNull(choosePlainLyrics("Faixa","Artista",listOf(first.copy(text="[00:01]verso fictício"),second)))
+    @Test fun fallbackFor181SecondRecordingUsesPlainLyricsOnly(){
+        val timed=LyricsMatch("Deixa Acontecer","Grupo Revelação",218.0,"[00:01]verso fictício",true)
+        val plain=timed.copy(text="verso fictício",synced=false)
+        val longer=plain.copy(seconds=246.0,text="outro verso fictício")
+        assertNull(chooseLyrics("Deixa Acontecer","Grupo Revelação",181,listOf(timed,plain,longer)))
+        val fallback=choosePlainLyrics("Deixa Acontecer","Grupo Revelação",181,listOf(timed,plain,longer))
+        assertEquals(plain,fallback)
+        assertFalse(fallback!!.synced)
+        assertTrue(parseLyrics(fallback.text).all{it.at==null})
+        assertNull(choosePlainLyrics("Deixa Acontecer (Ao Vivo)","Grupo Revelação",181,listOf(plain)))
+        assertNull(choosePlainLyrics("Deixa Acontecer","Outro",181,listOf(plain)))
+        assertNull(choosePlainLyrics("Deixa Acontecer","Grupo Revelação",181,listOf(timed)))
+        assertNull(choosePlainLyrics("Deixa Acontecer","Grupo Revelação",181,listOf(plain.copy(text="[00:01]verso fictício"))))
+        assertEquals(plain,choosePlainLyrics("Deixa Acontecer","Grupo Revelação",181,listOf(plain)))
     }
     @Test fun requiresKnownDuration(){assertNull(chooseLyrics("Faixa","Artista",0,emptyList()))}
 }
