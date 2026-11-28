@@ -84,7 +84,9 @@ internal fun DigitalChartsShelf(onSearch:(String)->Unit,canPlay:Boolean,onQueue:
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
         if(error)Text(if(snapshot==null)"Parada temporariamente indisponível." else "Falha na atualização. Exibindo a última consulta.",fontSize=12.sp,color=Color.LightGray)
         val songs=snapshot?.songs.orEmpty()
+        val now=LocalNeroNowPlaying.current
         fun playSong(song:ChartSong){
+            if(now.matches("youtube:"+song.id)){now.open();return}
             if(!canPlay||!NativeMusicCatalog.enabled){onSearch(song.title+" "+song.artist);return}
             val rows=songs.filter{Regex("[A-Za-z0-9_-]{11}").matches(it.id)}
             val index=rows.indexOfFirst{it.id==song.id}
