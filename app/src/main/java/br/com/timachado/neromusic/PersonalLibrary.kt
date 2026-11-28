@@ -170,7 +170,7 @@ internal fun PersonalLibraryScreen(historyMode:Boolean, tracks:List<Track>, gran
             if(!granted) item { TextButton(onClick=onPermission){Text("Permitir acesso às músicas locais")} }
             items(recent,key={it.id}) { h ->
                 val track=h.id.toLongOrNull()?.let { trackMap[it] }
-                Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface,RoundedCornerShape(12.dp)).padding(10.dp),verticalAlignment=Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface,RoundedCornerShape(12.dp)).neroTrackTap(h.id,canPlay&&track!=null,h.title){track?.let{onPlay(listOf(it),0,null)}}.padding(10.dp),verticalAlignment=Alignment.CenterVertically) {
                     Icon(Icons.Default.History,null,tint=MaterialTheme.colorScheme.primary)
                     Column(Modifier.weight(1f).padding(horizontal=10.dp)) {
                         Text(h.title,fontWeight=FontWeight.Medium,maxLines=2,overflow=TextOverflow.Ellipsis,color=nowTrackColor(h.id));NowTrackStatus(h.id)
@@ -236,7 +236,7 @@ internal fun PersonalLibraryScreen(historyMode:Boolean, tracks:List<Track>, gran
             } else {
                 if(queue.isEmpty()) item { Text("Adicione músicas para começar.",color=Color.LightGray) }
                 items(queue,key={it.id}) { t ->
-                    Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface,RoundedCornerShape(12.dp)).padding(8.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface,RoundedCornerShape(12.dp)).neroTrackTap(t.id.toString(),canPlay,t.title){onPlay(queue,queue.indexOf(t),PlaybackOrigin("local_playlist",selected.name,selected.id))}.padding(8.dp),verticalAlignment=Alignment.CenterVertically) {
                         LocalArtwork(t,Modifier.size(44.dp))
                         NowTrackAction(t.id.toString(),canPlay){onPlay(queue,queue.indexOf(t),PlaybackOrigin("local_playlist",selected.name,selected.id))}
                         Column(Modifier.weight(1f)) {
