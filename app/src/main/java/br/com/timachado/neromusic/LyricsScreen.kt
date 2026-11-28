@@ -1,6 +1,7 @@
 package br.com.timachado.neromusic
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.util.AtomicFile
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -98,10 +99,11 @@ internal fun LyricsScreen(mediaId:String,title:String,artist:String,position:Lon
     var aiDraft by remember(key,aiUid,aiReady){mutableStateOf(false)}
     var pendingAudio by remember{mutableStateOf<Pair<String,String>?>(null)}
     DisposableEffect(key,aiUid,aiReady){onDispose{aiJob?.cancel()}}
-    val audioPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
-        val target=pendingAudio;pendingAudio=null
-        if(uri!=null&&target!=null&&target.first==currentKey&&aiReady&&NeroSupabase.activeUid.value==target.second&&!busy&&!aiBusy){
-            aiBusy=true;aiNotice="Transcrevendo o áudio…"
+    val localAudio=localUri?.takeIf{it.scheme=="content"}
+    fun startAi(target:Pair<String,String>,uri:Uri){
+        if(target.first==currentKey&&aiReady&&NeroSupabase.activeUid.value==target.second&&!busy&&!aiBusy){
+            if(uri.scheme!="content"){aiNotice="Selecione um arquivo de áudio local.";return}
+            aiBusy=true;aiNotice="Preparando o áudio e transcrevendo com IA…"
             aiJob=scope.launch{
                 try{
                     val transcript=NeroLyricsAiClient.transcribe(context,target.second,uri)
@@ -110,21 +112,33 @@ internal fun LyricsScreen(mediaId:String,title:String,artist:String,position:Lon
                         aiNotice="Transcrição aproximada por IA. Confira as palavras e a faixa antes de salvar."
                     }
                 }catch(e:CancellationException){throw e}
-                catch(_:Exception){aiNotice="Transcrição indisponível. Use WAV PCM mono de 16 kHz, até cinco minutos, e tente novamente."}
+                catch(e:NeroLyricsAiException){aiNotice=when(e.reason){
+                    "limit"->"Limite de transcrição atingido. Aguarde ou verifique a cota."
+                    "access","access_unavailable"->"A conta ou o serviço Gemini não possui acesso ao piloto."
+                    "no_transcript"->"Não foram encontradas palavras inteligíveis no áudio."
+                    "invalid_audio"->"O serviço não aceitou o formato do áudio."
+                    else->"O serviço de IA está indisponível no momento."
+                }}
+                catch(_:Exception){aiNotice="Não foi possível preparar ou enviar o áudio. Use um arquivo local compatível com até cinco minutos."}
                 finally{aiBusy=false}
             }
         }
     }
+    val audioPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+        val target=pendingAudio;pendingAudio=null
+        if(uri!=null&&target!=null)startAi(target,uri)
+        else if(target?.first==currentKey)aiNotice="Nenhum arquivo selecionado."
+    }
     if(aiConfirm)AlertDialog(onDismissRequest={aiConfirm=false},title={Text("Transcrever áudio com IA")},
-        text={Text("Selecione uma gravação própria ou que você possa enviar para transcrição. O arquivo será enviado ao Google Gemini. No plano gratuito, o Google pode usar o conteúdo para melhorar seus produtos; não envie gravações privadas ou sensíveis. Use WAV PCM mono de 16 kHz, até cinco minutos. A transcrição pode conter erros; confira o texto antes de associá-lo à música.")},
+        text={Text((if(localAudio!=null)"O NERO usará o arquivo local desta faixa, sem precisar selecioná-lo novamente." else "Esta faixa não tem um arquivo local acessível. Você pode selecionar uma gravação própria correspondente à música.")+" Confirme que você pode enviar este áudio ao Google Gemini. No plano gratuito, o Google pode usar o conteúdo para melhorar seus produtos; não envie gravações privadas ou sensíveis. Até cinco minutos, em formatos de áudio compatíveis com o Android. Revise a transcrição antes de salvar.")},
         confirmButton={TextButton(onClick={
             aiConfirm=false
             val owner=aiUid
             if(owner!=null&&aiReady&&!busy&&!aiBusy&&NeroLyricsAiClient.enabled){
-                pendingAudio=key to owner
-                audioPicker.launch(arrayOf("audio/wav","audio/x-wav","audio/vnd.wave"))
+                if(localAudio!=null)startAi(key to owner,localAudio)
+                else{pendingAudio=key to owner;audioPicker.launch(arrayOf("audio/*"))}
             }
-        }){Text("Selecionar áudio")}},dismissButton={TextButton(onClick={aiConfirm=false}){Text("Cancelar")}})
+        }){Text(if(localAudio!=null)"Transcrever esta faixa" else "Selecionar áudio")}},dismissButton={TextButton(onClick={aiConfirm=false}){Text("Cancelar")}})
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri ->
         val target=pendingKey;pendingKey=null
         if(uri!=null&&target!=null){
@@ -231,13 +245,21 @@ internal fun LyricsScreen(mediaId:String,title:String,artist:String,position:Lon
             Spacer(Modifier.weight(1f))
         }else if(lines.isEmpty()){
             Spacer(Modifier.weight(1f))
-            Text("Nenhuma letra disponível no momento. Importe um arquivo LRC/TXT ou insira sua letra.",color=Color.LightGray)
+            Text("Nenhuma letra disponível no momento.",color=Color.LightGray)
+            if(localAudio==null&&title.isNotBlank()&&artist.isNotBlank()){
+                Text("Para faixas online, consulte a letra original. A IA precisa de um arquivo de áudio próprio para transcrever.",color=Color.LightGray,fontSize=12.sp)
+                Button(enabled=!aiBusy,onClick={
+                    val url=Uri.parse("https://www.google.com/search").buildUpon().appendQueryParameter("q",(title+" "+displayArtistName(artist)+" letra").take(300)).build()
+                    try{context.startActivity(Intent(Intent.ACTION_VIEW,url))}
+                    catch(_:Exception){notice="Não há navegador disponível para consultar a letra."}
+                },modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Search,null);Spacer(Modifier.width(8.dp));Text("Buscar letra online")}
+            }
             if(NeroLyricsAiClient.enabled){
                 if(aiBusy){
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                     TextButton(onClick={aiJob?.cancel();aiNotice=null}){Text("Cancelar transcrição")}
                 }else Button(enabled=!busy&&aiReady&&aiUid!=null&&mediaId.isNotBlank(),onClick={aiConfirm=true},modifier=Modifier.fillMaxWidth()){
-                    Icon(Icons.Default.AutoAwesome,null);Spacer(Modifier.width(8.dp));Text("Transcrever com IA")
+                    Icon(Icons.Default.AutoAwesome,null);Spacer(Modifier.width(8.dp));Text(if(localAudio!=null)"Transcrever esta faixa com IA" else "Transcrever arquivo com IA")
                 }
             }
             OutlinedButton(enabled=!busy&&!aiBusy&&mediaId.isNotBlank(),onClick={editorText="";aiDraft=false;editorOpen=true},modifier=Modifier.fillMaxWidth()){Text("Inserir e sincronizar letra")}
