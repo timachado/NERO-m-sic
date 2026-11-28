@@ -337,7 +337,7 @@ internal fun NeroSearch(tracks:List<Track>,canPlay:Boolean,onPlay:(Track)->Unit,
                         val downloaded=localAudio!=null
                         val downloading=offlineState.active?.id==audio.id
                         Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface ,RoundedCornerShape(10.dp)).padding(10.dp)){
-                            Row(verticalAlignment=Alignment.CenterVertically){
+                            Row(Modifier.fillMaxWidth().neroTrackTap("commons:"+audio.id,canPlay,audio.title){onOpenPlay(if(localAudio!=null)localAudio.item(Uri.fromFile(audioFile(context,localAudio)))else audio.item(Uri.parse(audio.url)))},verticalAlignment=Alignment.CenterVertically){
                                 Column(Modifier.weight(1f)){Text(audio.title);Text(displayArtistName(audio.artist),fontSize=12.sp,color=Color.LightGray);Text(audio.license,fontSize=11.sp,color=MaterialTheme.colorScheme.primary)}
                                 SearchTrackActions(saved=LocalNeroSavedIndex.current.destinations(OnlineRef("commons:"+audio.id,audio.title,audio.artist),null),onAdd={adding=OnlineRef("commons:"+audio.id,audio.title,audio.artist,openAudio=audio)},onShare=null,canQueue=canPlay,onQueue={next->onEnqueue(if(localAudio!=null)localAudio.item(Uri.fromFile(audioFile(context,localAudio)))else audio.item(Uri.parse(audio.url)),next)})
                                 IconButton(enabled=canPlay,onClick={onOpenPlay(if(localAudio!=null)localAudio.item(Uri.fromFile(audioFile(context,localAudio)))else audio.item(Uri.parse(audio.url)))}){Icon(Icons.Default.PlayArrow,"Reproduzir áudio autorizado")}
