@@ -261,7 +261,7 @@ internal fun OfflineLibrary(state:OfflineState,canPlay:Boolean,onBrowse:()->Unit
             }else if(premium)TextButton(onClick=onBrowse){Text("Encontrar mais músicas")}
         }
         items(nativeVisible,key={"native:"+it.hit.id}){entry->
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            Row(Modifier.fillMaxWidth().neroTrackTap("youtube:"+entry.hit.id,canPlay,entry.hit.title){onPlay(queue,visible.size+nativeVisible.indexOf(entry))},verticalAlignment=Alignment.CenterVertically){
                 Icon(Icons.Default.CheckCircle,null,tint=MaterialTheme.colorScheme.primary ,modifier=Modifier.size(38.dp))
                 Column(Modifier.weight(1f).padding(horizontal=10.dp)){
                     Text(entry.hit.title,maxLines=2,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.Medium,color=nowTrackColor("youtube:"+entry.hit.id));NowTrackStatus("youtube:"+entry.hit.id)
@@ -273,7 +273,7 @@ internal fun OfflineLibrary(state:OfflineState,canPlay:Boolean,onBrowse:()->Unit
             }
         }
         items(visible,key={it.id}){track->
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            Row(Modifier.fillMaxWidth().neroTrackTap("commons:"+track.id,canPlay,track.title){onPlay(queue,visible.indexOf(track))},verticalAlignment=Alignment.CenterVertically){
                 Icon(Icons.Default.CheckCircle,null,tint=MaterialTheme.colorScheme.primary ,modifier=Modifier.size(38.dp))
                 Column(Modifier.weight(1f).padding(horizontal=10.dp)){
                     Text(track.title,maxLines=2,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.Medium,color=nowTrackColor("commons:"+track.id));NowTrackStatus("commons:"+track.id)
