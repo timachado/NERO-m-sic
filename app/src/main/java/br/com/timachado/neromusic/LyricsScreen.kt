@@ -116,7 +116,7 @@ internal fun LyricsScreen(mediaId:String,title:String,artist:String,position:Lon
         }
     }
     if(aiConfirm)AlertDialog(onDismissRequest={aiConfirm=false},title={Text("Transcrever áudio com IA")},
-        text={Text("Selecione uma gravação própria ou que você possa enviar para transcrição. O arquivo será enviado ao serviço de IA. Use WAV PCM mono de 16 kHz, até cinco minutos. A transcrição pode conter erros; confira o texto antes de associá-lo à música.")},
+        text={Text("Selecione uma gravação própria ou que você possa enviar para transcrição. O arquivo será enviado ao Google Gemini. No plano gratuito, o Google pode usar o conteúdo para melhorar seus produtos; não envie gravações privadas ou sensíveis. Use WAV PCM mono de 16 kHz, até cinco minutos. A transcrição pode conter erros; confira o texto antes de associá-lo à música.")},
         confirmButton={TextButton(onClick={
             aiConfirm=false
             val owner=aiUid
