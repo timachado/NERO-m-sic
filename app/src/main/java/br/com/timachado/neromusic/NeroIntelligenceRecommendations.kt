@@ -130,14 +130,14 @@ internal fun NeroIntelligenceRecommendations(uid:String?,dna:NeroMusicalDna,know
             val queue=visible.map{it.hit.queueItem()}.withOrigin(PlaybackOrigin("mix","NERO Intelligence",""))
             OutlinedButton(enabled=canPlay,onClick={onQueue(queue,0)},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.PlayArrow,null);Text("Reproduzir recomendações")}
             visible.forEachIndexed{index,row->
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(8.dp),verticalAlignment=Alignment.CenterVertically){
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant).neroTrackTap(queue[index].mediaId,canPlay,row.hit.title){onQueue(queue,index)}.padding(8.dp),verticalAlignment=Alignment.CenterVertically){
                     NeroArtwork(model=row.hit.thumbnail,contentDescription=null,modifier=Modifier.size(58.dp).clip(RoundedCornerShape(10.dp)),contentScale=ContentScale.Crop)
                     Column(Modifier.weight(1f).padding(horizontal=10.dp)){
-                        Text(row.hit.title,maxLines=2,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.Medium)
+                        Text(row.hit.title,maxLines=2,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.Medium,color=nowTrackColor(queue[index].mediaId));NowTrackStatus(queue[index].mediaId)
                         Text(displayArtistName(row.hit.artist),maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.bodySmall)
                         Text(row.reason,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.secondary)
                     }
-                    IconButton(enabled=canPlay,onClick={onQueue(queue,index)}){Icon(Icons.Default.PlayArrow,"Reproduzir "+row.hit.title)}
+                    NowTrackAction(queue[index].mediaId,canPlay){onQueue(queue,index)}
                 }
             }
         }
