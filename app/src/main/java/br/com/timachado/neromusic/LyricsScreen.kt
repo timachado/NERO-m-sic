@@ -3,6 +3,7 @@ package br.com.timachado.neromusic
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.util.AtomicFile
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -30,12 +31,13 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.security.MessageDigest
 
-private const val MAX_LYRICS=256*1024
+private const val MAX_LYRICS=MAX_LYRICS_BYTES
 internal data class LyricLine(val at:Long?,val text:String)
 private val stamp=Regex("\\[(\\d{1,4}):(\\d{2})(?:[.:](\\d{1,3}))?]")
 private val offsetTag=Regex("(?i)\\[offset:([+-]?\\d{1,8})]")
 private val metadata=Regex("^\\[[A-Za-z]+:.*]$")
 internal fun parseLyrics(text:String):List<LyricLine> {
+    if(!validLyricText(text))return emptyList()
     val offset=offsetTag.find(text)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
     val timed=mutableListOf<LyricLine>()
     val plain=mutableListOf<LyricLine>()
@@ -58,13 +60,17 @@ private fun lyricKey(mediaId:String,title:String,artist:String)=MessageDigest.ge
     .digest((mediaId+"\u0000"+title+"\u0000"+artist).toByteArray()).joinToString(""){"%02x".format(it.toInt() and 255)}
 private fun aiLyricKey(key:String,owner:String)=key+"_ai_"+MessageDigest.getInstance("SHA-256")
     .digest(owner.toByteArray(Charsets.UTF_8)).joinToString(""){"%02x".format(it.toInt() and 255)}
+private fun readStoredLyric(context:Context,key:String):String =
+    runCatching{lyricFile(context,key).openRead().use{decodeLyricText(readLyricBytes(it))}}.getOrDefault("")
 private suspend fun importLyrics(context:Context,uri:Uri,key:String):List<LyricLine> = withContext(Dispatchers.IO){
-    val bytes=context.contentResolver.openInputStream(uri)?.use{input ->
-        val out=java.io.ByteArrayOutputStream();val buffer=ByteArray(8192)
-        while(true){val n=input.read(buffer);if(n<0)break;require(out.size()+n<=MAX_LYRICS);out.write(buffer,0,n)}
-        out.toByteArray()
-    }?:error("Arquivo indisponível")
-    val parsed=parseLyrics(bytes.toString(Charsets.UTF_8))
+    require(uri.scheme=="content")
+    val resolver=context.contentResolver
+    val name=runCatching{resolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use{cursor->
+        if(cursor.moveToFirst())cursor.getString(0)else null
+    }}.getOrNull()
+    require(acceptedLyricDocument(name,resolver.getType(uri)))
+    val bytes=resolver.openInputStream(uri)?.use(::readLyricBytes)?:error("Arquivo indisponível")
+    val parsed=parseLyrics(decodeLyricText(bytes))
     require(parsed.any{it.text.isNotBlank()})
     val file=lyricFile(context,key);val stream=file.startWrite()
     try{stream.write(bytes);file.finishWrite(stream)}catch(e:Exception){file.failWrite(stream);throw e}
@@ -147,7 +153,7 @@ internal fun LyricsScreen(mediaId:String,title:String,artist:String,position:Lon
                 try{
                     val imported=importLyrics(context,uri,target)
                     if(target==currentKey){lines=imported;source="Arquivo importado";notice=null;importRevision++}
-                }catch(e:CancellationException){throw e}catch(_:Exception){if(target==currentKey)notice="Não foi possível importar. Use LRC ou TXT em UTF-8, até 256 KB."}
+                }catch(e:CancellationException){throw e}catch(_:Exception){if(target==currentKey)notice="Arquivo inválido. Importe somente letras TXT ou LRC em UTF-8, até 256 KB. Imagens e áudios não são letras."}
                 finally{busy=false}
             }
         }
@@ -156,10 +162,10 @@ internal fun LyricsScreen(mediaId:String,title:String,artist:String,position:Lon
         loading=true
         try {
             val result=withContext(Dispatchers.IO){
-                val manual=runCatching{lyricFile(context,key).readFully().toString(Charsets.UTF_8)}.getOrDefault("")
+                val manual=readStoredLyric(context,key)
                 val owner=aiUid
                 val generated=if(manual.isBlank()&&aiReady&&owner!=null)
-                    runCatching{lyricFile(context,aiLyricKey(key,owner)).readFully().toString(Charsets.UTF_8)}.getOrDefault("")
+                    readStoredLyric(context,aiLyricKey(key,owner))
                 else ""
                 val stored=manual.ifBlank{generated}
                 val imported=parseLyrics(stored)
@@ -225,7 +231,7 @@ internal fun LyricsScreen(mediaId:String,title:String,artist:String,position:Lon
         Row(verticalAlignment=Alignment.CenterVertically){
             IconButton(onClick=onBack){Icon(Icons.Default.ArrowBack,"Voltar ao player")}
             Text("Letras",fontSize=24.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
-            IconButton(enabled=!busy&&!aiBusy&&!loading&&mediaId.isNotBlank(),onClick={pendingKey=key;picker.launch(arrayOf("*/*"))}){Icon(Icons.Default.FileOpen,"Importar LRC ou TXT")}
+            IconButton(enabled=!busy&&!aiBusy&&!loading&&mediaId.isNotBlank(),onClick={pendingKey=key;picker.launch(LYRIC_DOCUMENT_TYPES)}){Icon(Icons.Default.FileOpen,"Importar LRC ou TXT")}
         }
         Text(title,fontSize=21.sp,fontWeight=FontWeight.Bold)
         Text(displayArtistName(artist),color=Color.LightGray)
@@ -264,7 +270,7 @@ internal fun LyricsScreen(mediaId:String,title:String,artist:String,position:Lon
             }
             OutlinedButton(enabled=!busy&&!aiBusy&&mediaId.isNotBlank(),onClick={editorText="";aiDraft=false;editorOpen=true},modifier=Modifier.fillMaxWidth()){Text("Inserir e sincronizar letra")}
             if(BuildConfig.DEBUG)TextButton(enabled=durationSeconds>0&&onlineNotice!="Buscando letra online…",onClick={onlineRevision++}){Text("Buscar letra novamente")}
-            Button(enabled=!busy&&!aiBusy&&mediaId.isNotBlank(),onClick={pendingKey=key;picker.launch(arrayOf("*/*"))},modifier=Modifier.fillMaxWidth()){Text("Importar letra")}
+            Button(enabled=!busy&&!aiBusy&&mediaId.isNotBlank(),onClick={pendingKey=key;picker.launch(LYRIC_DOCUMENT_TYPES)},modifier=Modifier.fillMaxWidth()){Text("Importar letra")}
             Spacer(Modifier.weight(1f))
         }else {
             if(!synced&&source!="LRCLIB · consulta online")TextButton(enabled=!busy&&duration>0&&mediaId.isNotBlank(),onClick={
@@ -288,10 +294,10 @@ internal fun LyricsScreen(mediaId:String,title:String,artist:String,position:Lon
 internal suspend fun playerPreviewLyrics(context:Context,mediaId:String,title:String,artist:String,duration:Long,localUri:Uri?):List<LyricLine>{
     val local=withContext(Dispatchers.IO){
         val key=lyricKey(mediaId,title,artist)
-        val imported=runCatching{parseLyrics(lyricFile(context,key).readFully().toString(Charsets.UTF_8))}.getOrDefault(emptyList())
+        val imported=parseLyrics(readStoredLyric(context,key))
         val owner=NeroSupabase.activeUid.value
         val ai=if(imported.isEmpty()&&owner!=null&&NeroSupabase.identityReady.value)
-            runCatching{parseLyrics(lyricFile(context,aiLyricKey(key,owner)).readFully().toString(Charsets.UTF_8))}.getOrDefault(emptyList())
+            parseLyrics(readStoredLyric(context,aiLyricKey(key,owner)))
         else emptyList()
         if(imported.isNotEmpty())imported else if(ai.isNotEmpty()&&NeroSupabase.activeUid.value==owner&&NeroSupabase.identityReady.value)ai else if(localUri!=null)runCatching{context.contentResolver.openInputStream(localUri)?.use{readEmbeddedLyrics(it)}?.let{parseLyrics(it)}.orEmpty()}.getOrDefault(emptyList())else emptyList()
     }
