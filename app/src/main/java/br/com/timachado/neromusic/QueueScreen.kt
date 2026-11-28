@@ -1,6 +1,7 @@
 package br.com.timachado.neromusic
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -152,7 +153,7 @@ internal fun QueueScreen(controller:MediaController?,tracks:List<Track>,onBack:(
                 val title=item.mediaMetadata.title?.toString()?.takeIf{it.isNotBlank()}?:"Faixa sem título"
                 val artist=item.mediaMetadata.artist?.toString().orEmpty()
                 var menu by remember(i,item){mutableStateOf(false)}
-                Row(Modifier.fillMaxWidth().background(if(current)MaterialTheme.colorScheme.primaryContainer else  MaterialTheme.colorScheme.surface,RoundedCornerShape(10.dp)).padding(8.dp),verticalAlignment=Alignment.CenterVertically){
+                Row(Modifier.fillMaxWidth().background(if(current)MaterialTheme.colorScheme.primaryContainer else  MaterialTheme.colorScheme.surface,RoundedCornerShape(10.dp)).clickable(enabled=current||queue.canSeek){if(current)onBack()else act(queue,false){p->p.seekTo(i,0L);p.prepare();p.play()}}.padding(8.dp),verticalAlignment=Alignment.CenterVertically){
                     val artwork=item.mediaMetadata.artworkUri
                     if(artwork!=null)NeroArtwork(model=artwork,contentDescription=null,modifier=Modifier.size(46.dp).clip(RoundedCornerShape(6.dp)),contentScale=ContentScale.Crop)
                     else LocalArtwork(byId[item.mediaId],Modifier.size(46.dp))
