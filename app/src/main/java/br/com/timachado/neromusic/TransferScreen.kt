@@ -413,7 +413,8 @@ internal fun TransferScreen(tracks:List<Track>,canPlay:Boolean,onPlay:(List<Medi
             val local=matchedByPosition[i]
             val online=catalogMatches[i]
             val link=spotifyLink(item.uri)
-            Row(Modifier.fillMaxWidth().padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
+            val playIndex=playable.indexOfFirst{it.first==i}
+            Row(Modifier.fillMaxWidth().neroTrackTap(queue.getOrNull(playIndex)?.mediaId,canPlay&&playIndex>=0,item.title){if(playIndex>=0)onPlay(queue,playIndex,false,PlaybackOrigin("imported",current.name,current.id))}.padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
                 Text((i+1).toString(),color=Color.LightGray,modifier=Modifier.width(36.dp))
                 Column(Modifier.weight(1f)){
                     Text(item.title,fontWeight=FontWeight.Medium)
@@ -422,7 +423,7 @@ internal fun TransferScreen(tracks:List<Track>,canPlay:Boolean,onPlay:(List<Medi
                     Text(if(manual)"Vinculada ao arquivo local" else if(local!=null)"Disponível no aparelho" else if(online!=null)"Disponível no NERO Music" else "Aguardando correspondência",fontSize=11.sp,color=if(i in playablePositions)Color(0xFF39FF14)else Color.LightGray)
                     if(item.kind=="track")TextButton(onClick={linkQuery=item.title;choice=null;linkIndex=i},contentPadding=PaddingValues(0.dp)){Text(if(manual)"Alterar vínculo" else "Vincular faixa local",fontSize=12.sp)}
                 }
-                if(i in playablePositions)IconButton(enabled=canPlay,onClick={val index=playable.indexOfFirst{it.first==i};if(index>=0)onPlay(queue,index,false,PlaybackOrigin("imported",current.name,current.id))}){Icon(Icons.Default.PlayArrow,"Reproduzir a partir desta faixa")}
+                if(playIndex>=0)NowTrackAction(queue[playIndex].mediaId,canPlay){onPlay(queue,playIndex,false,PlaybackOrigin("imported",current.name,current.id))}
                 if(item.kind=="track"&&NativeMusicCatalog.enabled)IconButton(enabled=matchingJob==null&&!saving,onClick={
                     onlineQuery=spotifySearchTerm(item);onlineCandidates=listOfNotNull(online);onlineChoice=online;onlineNotice=null;onlinePosition=i
                 }){Icon(Icons.Default.Search,if(online==null)"Localizar no NERO" else "Revisar vínculo online")}
