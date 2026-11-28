@@ -11,15 +11,16 @@ android {
         applicationId = "br.com.timachado.neromusic"
         minSdk = 26
         targetSdk = 35
-        versionCode = 235
-        versionName = "1.3.4"
+        versionCode = 236
+        versionName = "1.3.5"
         buildConfigField("boolean", "FULL_FEATURES", "true")
         // TV casting remains on experiment/nero-tv-build-197, not in commercial builds.
         buildConfigField("boolean", "NERO_TV_EXPERIMENT", "false")
         buildConfigField("boolean", "NERO_FCM_DIAGNOSTIC", "false")
         // Fail closed until the backend and its quota/privacy controls are approved.
         buildConfigField("boolean", "NERO_IDENTIFY_ENABLED", (System.getenv("NERO_IDENTIFY_ENABLED")=="true").toString())
-        buildConfigField("boolean", "NERO_LYRICS_AI_ENABLED", (System.getenv("NERO_LYRICS_AI_ENABLED")=="true").toString())
+        buildConfigField("boolean", "NERO_LYRICS_AI_ENABLED", "false")
+        buildConfigField("boolean", "NERO_ONLINE_LYRICS_PILOT", (System.getenv("NERO_ONLINE_LYRICS_PILOT")=="true").toString())
         val supabaseUrl = System.getenv("NERO_SUPABASE_URL").orEmpty().trim().trimEnd('/')
         val supabaseKey = System.getenv("NERO_SUPABASE_PUBLISHABLE_KEY").orEmpty().trim()
         val googleClient = System.getenv("NERO_GOOGLE_CLIENT_ID").orEmpty().trim()
