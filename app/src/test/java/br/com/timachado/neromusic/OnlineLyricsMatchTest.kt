@@ -22,5 +22,11 @@ class OnlineLyricsMatchTest{
         assertEquals(plain,chooseLyrics("Faixa","Artista",180,listOf(plain)))
         assertNull(parseLyrics(plain.text).first().at)
     }
+    @Test fun matchesVerifiedArtistAliasAndAccents(){
+        val row=LyricsMatch("Deixa Acontecer","Revelação",246.13,"[00:01]verso fictício",true)
+        assertEquals(row,chooseLyrics("Deixa Acontecer","Grupo Revelacao - Topic",246,listOf(row)))
+        assertNull(chooseLyrics("Deixa Acontecer (Ao Vivo)","Grupo Revelação",246,listOf(row)))
+        assertNull(chooseLyrics("Deixa Acontecer","Grupo Revelação",260,listOf(row)))
+    }
     @Test fun requiresKnownDuration(){assertNull(chooseLyrics("Faixa","Artista",0,emptyList()))}
 }
