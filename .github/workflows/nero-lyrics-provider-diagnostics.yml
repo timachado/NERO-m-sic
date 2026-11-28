@@ -1,0 +1,28 @@
+name: LRCLIB metadata diagnostics
+on:
+  push:
+    branches: [feature/nero-lyrics-provider-diagnostics]
+    paths: ['.github/workflows/nero-lyrics-provider-diagnostics.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Inspect search coverage without printing lyrics
+        run: |
+          python3 - <<'PY'
+          import json, urllib.parse, urllib.request, urllib.error
+          queries=[{"track_name":"Deixa Acontecer","artist_name":"Grupo Revelação"},{"track_name":"Deixa Acontecer","artist_name":"Revelação"},{"q":"Deixa Acontecer Revelação"}]
+          for q in queries:
+              req=urllib.request.Request("https://lrclib.net/api/search?"+urllib.parse.urlencode(q),headers={"User-Agent":"NERO Music diagnostics/1.0 (https://github.com/timachado/NERO-m-sic)","Accept":"application/json"})
+              try:
+                  with urllib.request.urlopen(req,timeout=12) as res:
+                      rows=json.loads(res.read(1048577))
+                      print(json.dumps({"query":q,"status":res.status,"count":len(rows),"matches":[{"title":r.get("trackName"),"artist":r.get("artistName"),"duration":r.get("duration"),"timed":bool(r.get("syncedLyrics")),"plain":bool(r.get("plainLyrics"))} for r in rows[:25]]},ensure_ascii=False))
+              except urllib.error.HTTPError as e:
+                  print(json.dumps({"query":q,"status":e.code}))
+              except Exception as e:
+                  print(json.dumps({"query":q,"error":type(e).__name__}))
+          PY
