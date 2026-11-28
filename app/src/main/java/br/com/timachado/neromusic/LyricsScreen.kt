@@ -5,8 +5,6 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.AtomicFile
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -25,8 +23,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.security.MessageDigest
@@ -82,146 +78,34 @@ internal fun LyricsScreen(mediaId:String,title:String,artist:String,position:Lon
     val context=LocalContext.current
     val premiumSignal by NeroPlaybackAccess.premium.collectAsState()
     val fullControls=premiumSignal&&NeroPlaybackAccess.allowed()
-    val scope=rememberCoroutineScope()
+    val uid by NeroSupabase.activeUid.collectAsState()
+    val ready by NeroSupabase.identityReady.collectAsState()
     val key=remember(mediaId,title,artist){lyricKey(mediaId,title,artist)}
-    val aiUid by NeroSupabase.activeUid.collectAsState()
-    val aiReady by NeroSupabase.identityReady.collectAsState()
-    var lines by remember(key,aiUid,aiReady){mutableStateOf(emptyList<LyricLine>())}
-    var source by remember(key,aiUid,aiReady){mutableStateOf<String?>(null)}
-    var loading by remember(key,localUri){mutableStateOf(true)}
-    var importRevision by remember(key){mutableIntStateOf(0)}
-    var onlineRevision by remember(key){mutableIntStateOf(0)}
-    var onlineNotice by remember(key){mutableStateOf<String?>(null)}
-    var notice by remember(key){mutableStateOf<String?>(null)}
-    var pendingKey by remember{mutableStateOf<String?>(null)}
-    var busy by remember{mutableStateOf(false)}
-    var editorOpen by remember(key,aiUid,aiReady){mutableStateOf(false)}
-    var editorText by remember(key,aiUid,aiReady){mutableStateOf("")}
-    val currentKey by rememberUpdatedState(key)
-    var aiConfirm by remember(key,aiUid,aiReady){mutableStateOf(false)}
-    var aiBusy by remember(key,aiUid,aiReady){mutableStateOf(false)}
-    var aiNotice by remember(key,aiUid,aiReady){mutableStateOf<String?>(null)}
-    var aiJob by remember(key,aiUid,aiReady){mutableStateOf<Job?>(null)}
-    var aiDraft by remember(key,aiUid,aiReady){mutableStateOf(false)}
-    var pendingAudio by remember{mutableStateOf<Pair<String,String>?>(null)}
-    DisposableEffect(key,aiUid,aiReady){onDispose{aiJob?.cancel()}}
-    val localAudio=localUri?.takeIf{it.scheme=="content"}
-    fun startAi(target:Pair<String,String>,uri:Uri){
-        if(target.first==currentKey&&aiReady&&NeroSupabase.activeUid.value==target.second&&!busy&&!aiBusy){
-            if(uri.scheme!="content"){aiNotice="Selecione um arquivo de áudio local.";return}
-            aiBusy=true;aiNotice="Preparando o áudio e transcrevendo com IA…"
-            aiJob=scope.launch{
-                try{
-                    val transcript=NeroLyricsAiClient.transcribe(context,target.second,uri)
-                    if(target.first==currentKey&&NeroSupabase.identityReady.value&&NeroSupabase.activeUid.value==target.second){
-                        editorText=transcript;aiDraft=true;editorOpen=true
-                        aiNotice="Transcrição aproximada por IA. Confira as palavras e a faixa antes de salvar."
-                    }
-                }catch(e:CancellationException){throw e}
-                catch(e:NeroLyricsAiException){aiNotice=when(e.reason){
-                    "limit"->"Limite de transcrição atingido. Aguarde ou verifique a cota."
-                    "access","access_unavailable"->"A conta ou o serviço Gemini não possui acesso ao piloto."
-                    "no_transcript"->"Não foram encontradas palavras inteligíveis no áudio."
-                    "invalid_audio"->"O serviço não aceitou o formato do áudio."
-                    else->"O serviço de IA está indisponível no momento."
-                }}
-                catch(_:Exception){aiNotice="Não foi possível preparar ou enviar o áudio. Use um arquivo local compatível com até cinco minutos."}
-                finally{aiBusy=false}
-            }
-        }
-    }
-    val audioPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
-        val target=pendingAudio;pendingAudio=null
-        if(uri!=null&&target!=null)startAi(target,uri)
-        else if(target?.first==currentKey)aiNotice="Nenhum arquivo selecionado."
-    }
-    if(aiConfirm)AlertDialog(onDismissRequest={aiConfirm=false},title={Text("Transcrever áudio com IA")},
-        text={Text((if(localAudio!=null)"O NERO usará o arquivo local desta faixa, sem precisar selecioná-lo novamente." else "Esta faixa não tem um arquivo local acessível. Você pode selecionar uma gravação própria correspondente à música.")+" Confirme que você pode enviar este áudio ao Google Gemini. No plano gratuito, o Google pode usar o conteúdo para melhorar seus produtos; não envie gravações privadas ou sensíveis. Até cinco minutos, em formatos de áudio compatíveis com o Android. Revise a transcrição antes de salvar.")},
-        confirmButton={TextButton(onClick={
-            aiConfirm=false
-            val owner=aiUid
-            if(owner!=null&&aiReady&&!busy&&!aiBusy&&NeroLyricsAiClient.enabled){
-                if(localAudio!=null)startAi(key to owner,localAudio)
-                else{pendingAudio=key to owner;audioPicker.launch(arrayOf("audio/*"))}
-            }
-        }){Text(if(localAudio!=null)"Transcrever esta faixa" else "Selecionar áudio")}},dismissButton={TextButton(onClick={aiConfirm=false}){Text("Cancelar")}})
-    val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri ->
-        val target=pendingKey;pendingKey=null
-        if(uri!=null&&target!=null){
-            scope.launch{
-                busy=true
-                try{
-                    val imported=importLyrics(context,uri,target)
-                    if(target==currentKey){lines=imported;source="Arquivo importado";notice=null;importRevision++}
-                }catch(e:CancellationException){throw e}catch(_:Exception){if(target==currentKey)notice="Arquivo inválido. Importe somente letras TXT ou LRC em UTF-8, até 256 KB. Imagens e áudios não são letras."}
-                finally{busy=false}
-            }
-        }
-    }
-    LaunchedEffect(key,localUri,importRevision,aiUid,aiReady){
-        loading=true
-        try {
-            val result=withContext(Dispatchers.IO){
-                val manual=readStoredLyric(context,key)
-                val owner=aiUid
-                val generated=if(manual.isBlank()&&aiReady&&owner!=null)
-                    readStoredLyric(context,aiLyricKey(key,owner))
-                else ""
-                val stored=manual.ifBlank{generated}
-                val imported=parseLyrics(stored)
-                if(imported.any{it.text.isNotBlank()}) imported to if(stored.startsWith("[source:NERO_AI_TRANSCRIPT]"))"Transcrição aproximada por IA · revisada pelo usuário" else "Arquivo importado"
-                else {
-                    val embedded=if(localUri!=null)runCatching{
-                        context.contentResolver.openInputStream(localUri)?.use{readEmbeddedLyrics(it)}
-                    }.getOrNull() else null
-                    val parsed=embedded?.let{parseLyrics(it)}.orEmpty()
-                    parsed to if(parsed.any{it.text.isNotBlank()})"Letra incorporada ao áudio" else null
-                }
-            }
-            lines=result.first;source=result.second
-        } finally {loading=false}
-    }
-    val durationSeconds=(duration+500L)/1000L
-    LaunchedEffect(key,durationSeconds,loading,importRevision,onlineRevision){
-        if(loading||lines.isNotEmpty()||durationSeconds<=0||title.isBlank()||artist.isBlank()||!BuildConfig.DEBUG)return@LaunchedEffect
-        onlineNotice="Buscando letra online…"
+    val seconds=(duration+500L)/1000L
+    var lines by remember(key,uid,ready){mutableStateOf(emptyList<LyricLine>())}
+    var source by remember(key,uid,ready){mutableStateOf<String?>(null)}
+    var loading by remember(key,uid,ready){mutableStateOf(true)}
+    var notice by remember(key,uid,ready){mutableStateOf<String?>(null)}
+    var revision by remember(key){mutableIntStateOf(0)}
+    LaunchedEffect(key,uid,ready,localUri,seconds,revision){
+        loading=true;lines=emptyList();source=null;notice=null
         try{
-            val result=OnlineLyrics.lookup(title,artist,durationSeconds)
-            if(result!=null&&currentKey==key&&lines.isEmpty()){
-                val parsed=parseLyrics(result.text)
-                if(parsed.any{it.text.isNotBlank()}){
-                    lines=parsed;source="LRCLIB · consulta online";onlineNotice=null
-                }else onlineNotice="Nenhuma letra compatível encontrada."
-            }else onlineNotice="Nenhuma letra compatível encontrada."
+            val local=readAvailableLyrics(context,mediaId,title,artist,localUri)
+            if(local.first.isNotEmpty()){
+                lines=local.first;source=local.second
+            }else if(OnlineLyrics.enabled&&seconds>0&&title.isNotBlank()&&artist.isNotBlank()){
+                val match=OnlineLyrics.lookup(title,artist,seconds,force=revision>0)
+                if(match!=null){
+                    lines=parseLyrics(match.text)
+                    if(lines.isNotEmpty())source="LRCLIB · consulta online"
+                    else notice="Nenhuma letra compatível encontrada."
+                }else notice="Nenhuma letra compatível com esta gravação."
+            }else if(OnlineLyrics.enabled&&seconds<=0)notice="Aguardando os dados da faixa."
+            else notice="Letra indisponível para esta gravação."
         }catch(e:CancellationException){throw e}
-        catch(e:LyricsAuthException){onlineNotice="O serviço de letras exige ativação de acesso."}
-        catch(_:Exception){onlineNotice="Serviço de letras temporariamente indisponível."}
+        catch(_:Exception){notice="Não foi possível consultar a letra agora."}
+        finally{loading=false}
     }
-    if(editorOpen)NeroLyricsEditor(editorText,position,duration,playing,onTogglePlay,busy,onRestart=if(fullControls){{onSeek(0L)}}else null,aiDraft=aiDraft,onDismiss={editorOpen=false;aiDraft=false},onSave={value->
-        val target=key
-        val fromAi=aiDraft
-        val owner=aiUid
-        if(!busy&&target==currentKey&&(!fromAi||(aiReady&&owner!=null&&NeroSupabase.activeUid.value==owner))){
-            busy=true
-            scope.launch{
-                try{
-                    val parsed=withContext(Dispatchers.IO){
-                        val bytes=(if(fromAi)"[source:NERO_AI_TRANSCRIPT]\n"+value else value).toByteArray(Charsets.UTF_8)
-                        require(bytes.size<=MAX_LYRICS)
-                        val result=parseLyrics(value)
-                        require(result.any{it.text.isNotBlank()})
-                        val saveKey=if(fromAi)aiLyricKey(target,requireNotNull(owner)) else target
-                        val file=lyricFile(context,saveKey);val stream=file.startWrite()
-                        try{stream.write(bytes);file.finishWrite(stream)}catch(e:Exception){file.failWrite(stream);throw e}
-                        result
-                    }
-                    if(target==currentKey){lines=parsed;source=if(fromAi)"Transcrição aproximada por IA · revisada pelo usuário" else "Letra salva no aparelho";editorOpen=false;aiDraft=false;notice=null;importRevision++}
-                }catch(e:CancellationException){throw e}
-                catch(_:Exception){if(target==currentKey)notice="Não foi possível salvar a letra."}
-                finally{busy=false}
-            }
-        }
-    })
     val synced=lines.firstOrNull()?.at!=null
     val active=if(synced)activeLyricIndex(lines,position)else -1
     var follow by remember(key){mutableStateOf(true)}
@@ -231,58 +115,39 @@ internal fun LyricsScreen(mediaId:String,title:String,artist:String,position:Lon
         Row(verticalAlignment=Alignment.CenterVertically){
             IconButton(onClick=onBack){Icon(Icons.Default.ArrowBack,"Voltar ao player")}
             Text("Letras",fontSize=24.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
-            IconButton(enabled=!busy&&!aiBusy&&!loading&&mediaId.isNotBlank(),onClick={pendingKey=key;picker.launch(LYRIC_DOCUMENT_TYPES)}){Icon(Icons.Default.FileOpen,"Importar LRC ou TXT")}
+            if(OnlineLyrics.enabled)IconButton(enabled=!loading&&seconds>0,onClick={revision++}){Icon(Icons.Default.Refresh,"Atualizar letra")}
         }
-        Text(title,fontSize=21.sp,fontWeight=FontWeight.Bold)
+        Text(title,fontSize=21.sp,fontWeight=FontWeight.Bold,maxLines=3,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         Text(displayArtistName(artist),color=Color.LightGray)
-        Text(if(synced)"Letra sincronizada" else if(lines.isNotEmpty())"Letra sem marcações de tempo" else "Nenhuma letra disponível",color=MaterialTheme.colorScheme.secondary,fontSize=12.sp)
+        Text(when{loading->"Buscando letra…";synced->"Letra sincronizada";lines.isNotEmpty()->"Letra sem sincronização";else->"Letra indisponível"},color=MaterialTheme.colorScheme.secondary,fontSize=12.sp)
         if(synced)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             Text(if(follow)"Acompanhar música" else "Leitura livre",modifier=Modifier.weight(1f),fontSize=13.sp)
             Switch(checked=follow,onCheckedChange={follow=it})
         }
         source?.let{Text(it,color=Color.LightGray,fontSize=11.sp)}
-        onlineNotice?.let{Text(it,color=Color.LightGray,fontSize=12.sp)}
-        notice?.let{Text(it,color=MaterialTheme.colorScheme.error)}
-        aiNotice?.let{Text(it,color=MaterialTheme.colorScheme.secondary,fontSize=12.sp)}
         if(loading){
             LinearProgressIndicator(Modifier.fillMaxWidth())
             Spacer(Modifier.weight(1f))
-            Text("Procurando letra no arquivo...",color=Color.LightGray)
+            Text("Buscando a letra desta gravação…",color=Color.LightGray)
             Spacer(Modifier.weight(1f))
         }else if(lines.isEmpty()){
             Spacer(Modifier.weight(1f))
-            Text("Nenhuma letra disponível no momento.",color=Color.LightGray)
-            if(localAudio==null&&title.isNotBlank()&&artist.isNotBlank()){
-                Text("Para faixas online, consulte a letra original. A IA precisa de um arquivo de áudio próprio para transcrever.",color=Color.LightGray,fontSize=12.sp)
-                Button(enabled=!aiBusy,onClick={
-                    val url=Uri.parse("https://www.google.com/search").buildUpon().appendQueryParameter("q",(title+" "+displayArtistName(artist)+" letra").take(300)).build()
-                    try{context.startActivity(Intent(Intent.ACTION_VIEW,url))}
-                    catch(_:Exception){notice="Não há navegador disponível para consultar a letra."}
-                },modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Search,null);Spacer(Modifier.width(8.dp));Text("Buscar letra online")}
-            }
-            if(NeroLyricsAiClient.enabled){
-                if(aiBusy){
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                    TextButton(onClick={aiJob?.cancel();aiNotice=null}){Text("Cancelar transcrição")}
-                }else Button(enabled=!busy&&aiReady&&aiUid!=null&&mediaId.isNotBlank(),onClick={aiConfirm=true},modifier=Modifier.fillMaxWidth()){
-                    Icon(Icons.Default.AutoAwesome,null);Spacer(Modifier.width(8.dp));Text(if(localAudio!=null)"Transcrever esta faixa com IA" else "Transcrever arquivo com IA")
+            Text(notice?:"Letra indisponível para esta gravação.",color=Color.LightGray)
+            if(OnlineLyrics.enabled&&seconds>0)TextButton(onClick={revision++}){Text("Tentar novamente")}
+            if(title.isNotBlank()&&artist.isNotBlank())TextButton(onClick={
+                val url=Uri.parse("https://www.google.com/search").buildUpon().appendQueryParameter("q",(title+" "+displayArtistName(artist)+" letra").take(300)).build()
+                try{context.startActivity(Intent(Intent.ACTION_VIEW,url))}
+                catch(_:Exception){notice="Não há navegador disponível."}
+            }){Text("Consultar fonte externa (opcional)")}
+            Spacer(Modifier.weight(1f))
+        }else{
+            LazyColumn(state=state,modifier=Modifier.weight(1f).fillMaxWidth(),contentPadding=PaddingValues(vertical=18.dp),verticalArrangement=Arrangement.spacedBy(15.dp)){
+                itemsIndexed(lines){index,line->
+                    Text(line.text.ifBlank{"♪"},fontSize=if(index==active)26.sp else 21.sp,fontWeight=if(index==active)FontWeight.Bold else FontWeight.Normal,
+                        color=if(index==active)MaterialTheme.colorScheme.primary else Color.LightGray,
+                        modifier=Modifier.fillMaxWidth().clickable(enabled=fullControls&&line.at!=null&&duration>0){line.at?.let{onSeek(it.coerceIn(0,duration))}})
                 }
             }
-            OutlinedButton(enabled=!busy&&!aiBusy&&mediaId.isNotBlank(),onClick={editorText="";aiDraft=false;editorOpen=true},modifier=Modifier.fillMaxWidth()){Text("Inserir e sincronizar letra")}
-            if(BuildConfig.DEBUG)TextButton(enabled=durationSeconds>0&&onlineNotice!="Buscando letra online…",onClick={onlineRevision++}){Text("Buscar letra novamente")}
-            Button(enabled=!busy&&!aiBusy&&mediaId.isNotBlank(),onClick={pendingKey=key;picker.launch(LYRIC_DOCUMENT_TYPES)},modifier=Modifier.fillMaxWidth()){Text("Importar letra")}
-            Spacer(Modifier.weight(1f))
-        }else {
-            if(!synced&&source!="LRCLIB · consulta online")TextButton(enabled=!busy&&duration>0&&mediaId.isNotBlank(),onClick={
-                editorText=lines.joinToString("\n"){it.text};aiDraft=source?.startsWith("Transcrição aproximada por IA")==true;editorOpen=true
-            }){Text("Sincronizar esta letra")}
-            LazyColumn(state=state,modifier=Modifier.weight(1f).fillMaxWidth(),contentPadding=PaddingValues(vertical=18.dp),verticalArrangement=Arrangement.spacedBy(15.dp)){
-            itemsIndexed(lines){index,line->
-                Text(line.text.ifBlank{"♪"},fontSize=if(index==active)26.sp else 21.sp,fontWeight=if(index==active)FontWeight.Bold else FontWeight.Normal,
-                    color=if(index==active)MaterialTheme.colorScheme.primary else Color.LightGray,
-                    modifier=Modifier.fillMaxWidth().clickable(enabled=fullControls&&line.at!=null&&duration>0){line.at?.let{onSeek(it.coerceIn(0,duration))}})
-            }
-        }
         }
         Slider(value=if(duration>0)(position.toFloat()/duration).coerceIn(0f,1f)else 0f,onValueChange={if(duration>0)onSeek((it*duration).toLong())},enabled=duration>0&&fullControls)
         FilledIconButton(onClick=onTogglePlay,enabled=mediaId.isNotBlank(),modifier=Modifier.align(Alignment.CenterHorizontally).size(56.dp)){
@@ -291,17 +156,21 @@ internal fun LyricsScreen(mediaId:String,title:String,artist:String,position:Lon
     }
 }
 
+private suspend fun readAvailableLyrics(context:Context,mediaId:String,title:String,artist:String,localUri:Uri?):Pair<List<LyricLine>,String?> = withContext(Dispatchers.IO){
+    val key=lyricKey(mediaId,title,artist)
+    val manual=readStoredLyric(context,key)
+    val imported=parseLyrics(manual)
+    if(imported.isNotEmpty())return@withContext imported to "Letra salva no aparelho"
+    val owner=NeroSupabase.activeUid.value
+    val ai=if(owner!=null&&NeroSupabase.identityReady.value)parseLyrics(readStoredLyric(context,aiLyricKey(key,owner)))else emptyList()
+    if(ai.isNotEmpty()&&NeroSupabase.identityReady.value&&NeroSupabase.activeUid.value==owner)return@withContext ai to "Letra salva anteriormente por IA"
+    val embedded=if(localUri!=null)runCatching{context.contentResolver.openInputStream(localUri)?.use{readEmbeddedLyrics(it)}?.let(::parseLyrics).orEmpty()}.getOrDefault(emptyList())else emptyList()
+    embedded to if(embedded.isNotEmpty())"Letra incorporada ao áudio" else null
+}
+
 internal suspend fun playerPreviewLyrics(context:Context,mediaId:String,title:String,artist:String,duration:Long,localUri:Uri?):List<LyricLine>{
-    val local=withContext(Dispatchers.IO){
-        val key=lyricKey(mediaId,title,artist)
-        val imported=parseLyrics(readStoredLyric(context,key))
-        val owner=NeroSupabase.activeUid.value
-        val ai=if(imported.isEmpty()&&owner!=null&&NeroSupabase.identityReady.value)
-            parseLyrics(readStoredLyric(context,aiLyricKey(key,owner)))
-        else emptyList()
-        if(imported.isNotEmpty())imported else if(ai.isNotEmpty()&&NeroSupabase.activeUid.value==owner&&NeroSupabase.identityReady.value)ai else if(localUri!=null)runCatching{context.contentResolver.openInputStream(localUri)?.use{readEmbeddedLyrics(it)}?.let{parseLyrics(it)}.orEmpty()}.getOrDefault(emptyList())else emptyList()
-    }
-    if(local.isNotEmpty()||!BuildConfig.DEBUG||duration<=0)return local
+    val local=readAvailableLyrics(context,mediaId,title,artist,localUri).first
+    if(local.isNotEmpty()||!OnlineLyrics.enabled||duration<=0)return local
     return OnlineLyrics.lookup(title,artist,(duration+500L)/1000L)?.let{parseLyrics(it.text)}.orEmpty()
 }
 
