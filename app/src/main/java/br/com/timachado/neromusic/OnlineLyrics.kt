@@ -3,6 +3,9 @@ package br.com.timachado.neromusic
 import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import android.os.SystemClock
 import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
@@ -14,11 +17,29 @@ internal data class LyricsMatch(val title:String,val artist:String,val seconds:D
 internal fun lyricsName(value:String):String=value.trim().replace(Regex(" - Topic$",RegexOption.IGNORE_CASE),"").replace(Regex("\\s+")," ").lowercase(Locale.ROOT)
 internal fun chooseLyrics(title:String,artist:String,seconds:Long,rows:List<LyricsMatch>):LyricsMatch?{
     if(seconds<=0||title.isBlank()||artist.isBlank())return null
-    val matches=rows.filter{lyricsName(it.title)==lyricsName(title)&&lyricsName(it.artist)==lyricsName(artist)&&it.seconds.isFinite()&&abs(it.seconds-seconds)<=2.0&&it.text.isNotBlank()}
+    val matches=rows.filter{lyricsName(it.title)==lyricsName(title)&&lyricsName(it.artist)==lyricsName(artist)&&it.seconds.isFinite()&&abs(it.seconds-seconds)<=2.0&&validLyricText(it.text)&&parseLyrics(it.text).any{line->line.text.isNotBlank()}&&(!it.synced||parseLyrics(it.text).any{line->line.at!=null&&line.at<=seconds*1000L+2000L})}
     return matches.sortedWith(compareByDescending<LyricsMatch>{it.synced}.thenBy{abs(it.seconds-seconds)}).firstOrNull()
 }
 internal object OnlineLyrics{
-    suspend fun lookup(title:String,artist:String,seconds:Long):LyricsMatch?=withContext(Dispatchers.IO){
+    val enabled:Boolean get()=BuildConfig.DEBUG||BuildConfig.NERO_ONLINE_LYRICS_PILOT
+    private data class Key(val title:String,val artist:String,val seconds:Long)
+    private data class Cached(val at:Long,val match:LyricsMatch?)
+    private val mutex=Mutex()
+    private val cache=LinkedHashMap<Key,Cached>()
+    suspend fun lookup(title:String,artist:String,seconds:Long,force:Boolean=false):LyricsMatch?{
+        if(!enabled||seconds<=0||title.isBlank()||artist.isBlank())return null
+        val key=Key(lyricsName(title),lyricsName(artist),seconds)
+        return mutex.withLock{
+            val prior=cache[key]
+            val age=prior?.let{SystemClock.elapsedRealtime()-it.at}
+            if(prior!=null&&age!=null&&age in 0L..(if(force)15000L else if(prior.match==null)120000L else 600000L))return@withLock prior.match
+            val result=fetch(title,artist,seconds)
+            cache[key]=Cached(SystemClock.elapsedRealtime(),result)
+            while(cache.size>12)cache.remove(cache.keys.first())
+            result
+        }
+    }
+    private suspend fun fetch(title:String,artist:String,seconds:Long):LyricsMatch?=withContext(Dispatchers.IO){
         if(seconds<=0||title.isBlank()||artist.isBlank())return@withContext null
         val uri=Uri.parse("https://lrclib.net/api/search").buildUpon()
             .appendQueryParameter("track_name",title.trim().take(200))
@@ -26,7 +47,7 @@ internal object OnlineLyrics{
         val connection=URL(uri.toString()).openConnection() as HttpURLConnection
         connection.connectTimeout=10000;connection.readTimeout=15000;connection.instanceFollowRedirects=false
         connection.setRequestProperty("Accept","application/json")
-        connection.setRequestProperty("User-Agent","NERO Music/0.9.19 (https://github.com/timachado/NERO-m-sic)")
+        connection.setRequestProperty("User-Agent","NERO Music/1.3.5 (https://github.com/timachado/NERO-m-sic)")
         try{
             val status=connection.responseCode
             if(status==401||status==403)throw LyricsAuthException()
