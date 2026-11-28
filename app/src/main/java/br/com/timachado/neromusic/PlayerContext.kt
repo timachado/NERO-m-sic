@@ -123,10 +123,10 @@ internal fun PlayerContextShelf(ref:OnlineRef?,artist:String,origin:PlaybackOrig
 private fun PlayerRelatedRows(rows:List<NativeMusicHit>,canPlay:Boolean,onPlay:(NativeMusicHit)->Unit){
     Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
         rows.forEach{hit->
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            Row(Modifier.fillMaxWidth().neroTrackTap(hit.reference().id,canPlay,hit.title){onPlay(hit)},verticalAlignment=Alignment.CenterVertically){
                 NeroArtwork(model=hit.thumbnail,contentDescription=null,modifier=Modifier.size(48.dp).clip(RoundedCornerShape(6.dp)),contentScale=ContentScale.Crop)
                 Column(Modifier.weight(1f).padding(horizontal=10.dp)){Text(hit.title,maxLines=2,overflow=TextOverflow.Ellipsis);Text(displayArtistName(hit.artist),color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis)}
-                IconButton(enabled=canPlay,onClick={onPlay(hit)}){Icon(Icons.Default.PlayArrow,"Reproduzir",tint=MaterialTheme.colorScheme.primary)}
+                NowTrackAction(hit.reference().id,canPlay){onPlay(hit)}
             }
         }
     }
