@@ -1,5 +1,8 @@
 package br.com.timachado.neromusic
 
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -27,5 +30,17 @@ internal val LocalNeroNowPlaying=compositionLocalOf{NeroNowPlaying()}
         Icon(if(current&&state.playing)Icons.Default.Equalizer else if(current)Icons.Default.MusicNote else Icons.Default.PlayArrow,
             if(current)"Abrir player: "+state.label else "Reproduzir",
             tint=if(current)MaterialTheme.colorScheme.primary else  MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Consistent track artwork/title action. Current track opens the existing player without restarting it. */
+internal fun dispatchNeroTrackTap(current:Boolean,open:()->Unit,play:()->Unit){
+    if(current)open()else play()
+}
+@Composable
+internal fun Modifier.neroTrackTap(id:String?,enabled:Boolean,title:String,onPlay:()->Unit):Modifier{
+    val now=LocalNeroNowPlaying.current
+    return clickable(enabled=enabled,role=Role.Button,onClickLabel=if(now.matches(id))"Abrir player de "+title else "Reproduzir "+title){
+        dispatchNeroTrackTap(now.matches(id),now.open,onPlay)
     }
 }
