@@ -10,16 +10,31 @@ import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
+import java.text.Normalizer
 import kotlin.math.abs
 
 internal class LyricsAuthException:Exception()
 internal data class LyricsMatch(val title:String,val artist:String,val seconds:Double,val text:String,val synced:Boolean)
-internal fun lyricsName(value:String):String=value.trim().replace(Regex(" - Topic$",RegexOption.IGNORE_CASE),"").replace(Regex("\\s+")," ").lowercase(Locale.ROOT)
+internal fun lyricsName(value:String):String=Normalizer.normalize(value.trim(),Normalizer.Form.NFD)
+    .replace(Regex("\\p{M}+"),"").replace(Regex(" - Topic$",RegexOption.IGNORE_CASE),"")
+    .replace(Regex("\\s+")," ").trim().lowercase(Locale.ROOT)
+internal fun lyricArtistKey(value:String):String=when(val key=lyricsName(value)){
+    "grupo revelacao","revelacao"->"grupo revelacao"
+    else->key
+}
 internal fun chooseLyrics(title:String,artist:String,seconds:Long,rows:List<LyricsMatch>):LyricsMatch?{
     if(seconds<=0||title.isBlank()||artist.isBlank())return null
-    val matches=rows.filter{lyricsName(it.title)==lyricsName(title)&&lyricsName(it.artist)==lyricsName(artist)&&it.seconds.isFinite()&&abs(it.seconds-seconds)<=2.0&&validLyricText(it.text)&&parseLyrics(it.text).any{line->line.text.isNotBlank()}&&(!it.synced||parseLyrics(it.text).any{line->line.at!=null&&line.at<=seconds*1000L+2000L})}
+    val matches=rows.filter{row->
+        if(lyricsName(row.title)!=lyricsName(title)||lyricArtistKey(row.artist)!=lyricArtistKey(artist)||
+            !row.seconds.isFinite()||abs(row.seconds-seconds)>2.0||!validLyricText(row.text))return@filter false
+        val lines=parseLyrics(row.text)
+        lines.any{it.text.isNotBlank()}&&(!row.synced||lines.any{it.at!=null}&&lines.all{it.at==null||it.at<=seconds*1000L+2000L})
+    }
     return matches.sortedWith(compareByDescending<LyricsMatch>{it.synced}.thenBy{abs(it.seconds-seconds)}).firstOrNull()
 }
+// Intended provider order: licensed LyricFind first, LRCLIB as fallback.
+// Only LRCLIB is wired in this pilot; no unofficial LyricFind endpoint is assumed.
+internal const val PREFERRED_LYRICS_SOURCE="https://lyrics.lyricfind.com/"
 internal object OnlineLyrics{
     val enabled:Boolean get()=BuildConfig.DEBUG||BuildConfig.NERO_ONLINE_LYRICS_PILOT
     private data class Key(val title:String,val artist:String,val seconds:Long)
