@@ -97,12 +97,16 @@ internal fun LyricsScreen(mediaId:String,title:String,artist:String,position:Lon
                 val match=OnlineLyrics.lookup(title,artist,seconds,force=revision>0)
                 if(match!=null){
                     lines=parseLyrics(match.text)
-                    if(lines.isNotEmpty())source="LRCLIB · consulta online"
+                    if(lines.isNotEmpty())source=if(kotlin.math.abs(match.seconds-seconds)>2.0)"LRCLIB · letra sem confirmação da gravação" else "LRCLIB · consulta online"
                     else notice="Nenhuma letra compatível encontrada."
                 }else notice="Nenhuma letra compatível com esta gravação."
             }else if(OnlineLyrics.enabled&&seconds<=0)notice="Aguardando os dados da faixa."
-            else notice="Letra indisponível para esta gravação."
+            else if(!OnlineLyrics.enabled)notice="Busca online não habilitada nesta versão."
+            else notice="Título ou artista não identificado."
         }catch(e:CancellationException){throw e}
+        catch(_:LyricsAuthException){notice="O serviço de letras recusou a consulta."}
+        catch(_:java.net.SocketTimeoutException){notice="O serviço de letras demorou a responder."}
+        catch(_:java.io.IOException){notice="Falha de conexão com o serviço de letras."}
         catch(_:Exception){notice="Não foi possível consultar a letra agora."}
         finally{loading=false}
     }
@@ -133,6 +137,7 @@ internal fun LyricsScreen(mediaId:String,title:String,artist:String,position:Lon
         }else if(lines.isEmpty()){
             Spacer(Modifier.weight(1f))
             Text(notice?:"Letra indisponível para esta gravação.",color=Color.LightGray)
+            Text("Duração identificada: "+if(seconds>0)"${seconds/60}:${(seconds%60).toString().padStart(2,'0')} (${seconds}s)" else "desconhecida",color=Color.LightGray,fontSize=12.sp)
             if(OnlineLyrics.enabled&&seconds>0)TextButton(onClick={revision++}){Text("Tentar novamente")}
             if(title.isNotBlank()&&artist.isNotBlank())TextButton(onClick={
                 val url=Uri.parse("https://www.google.com/search").buildUpon().appendQueryParameter("q","site:lyrics.lyricfind.com "+(title+" "+displayArtistName(artist)).take(250)).build()

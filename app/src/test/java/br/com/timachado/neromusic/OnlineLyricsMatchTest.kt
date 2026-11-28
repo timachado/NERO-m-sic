@@ -28,5 +28,20 @@ class OnlineLyricsMatchTest{
         assertNull(chooseLyrics("Deixa Acontecer (Ao Vivo)","Grupo Revelação",246,listOf(row)))
         assertNull(chooseLyrics("Deixa Acontecer","Grupo Revelação",260,listOf(row)))
     }
+    @Test fun ignoresOnlyVideoLabels(){
+        val row=LyricsMatch("Faixa","Artista",180.0,"[00:01]verso fictício",true)
+        assertEquals(row,chooseLyrics("Faixa (Vídeo Oficial)","Artista",180,listOf(row)))
+        assertNull(chooseLyrics("Faixa (Ao Vivo)","Artista",180,listOf(row)))
+        assertNull(chooseLyrics("Faixa (Remix)","Artista",180,listOf(row)))
+    }
+    @Test fun plainFallbackRequiresAgreementAndNeverInventsTiming(){
+        val first=LyricsMatch("Faixa","Artista",180.0,"verso fictício",false)
+        val second=first.copy(seconds=190.0)
+        assertEquals(first,choosePlainLyrics("Faixa","Artista",listOf(first,second)))
+        assertNull(choosePlainLyrics("Faixa","Artista",listOf(first)))
+        assertNull(choosePlainLyrics("Faixa","Artista",listOf(first,second.copy(text="outro verso"))))
+        assertNull(choosePlainLyrics("Faixa (Ao Vivo)","Artista",listOf(first,second)))
+        assertNull(choosePlainLyrics("Faixa","Artista",listOf(first.copy(text="[00:01]verso fictício"),second)))
+    }
     @Test fun requiresKnownDuration(){assertNull(chooseLyrics("Faixa","Artista",0,emptyList()))}
 }
