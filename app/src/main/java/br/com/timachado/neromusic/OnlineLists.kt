@@ -271,7 +271,8 @@ internal fun OnlineListsScreen(tracks:List<Track>,canPlay:Boolean,onPlay:(List<M
                 }
             }
         }else items(active.songs,key={it.id}){s->
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            val position=available.indexOfFirst{it.first==s.id}
+            Row(Modifier.fillMaxWidth().neroTrackTap(queue.getOrNull(position)?.mediaId,canPlay||position<0,s.title){if(position>=0)onPlay(queue,position,false)else onSearch(s.title+" "+s.artist)},verticalAlignment=Alignment.CenterVertically){
                 Box(Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant ),contentAlignment=Alignment.Center){
                     Icon(Icons.Default.MusicNote,null,tint=MaterialTheme.colorScheme.secondary )
                     s.coverUrl?.let{NeroArtwork(model=it,contentDescription="Capa de "+s.title,contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize())}
@@ -284,7 +285,6 @@ internal fun OnlineListsScreen(tracks:List<Track>,canPlay:Boolean,onPlay:(List<M
                         TextButton(onClick={if(!openBrowser(context,Uri.parse(audio.source)))notice="Não foi possível abrir a fonte."},contentPadding=PaddingValues(0.dp)){Text("Fonte e licença",fontSize=12.sp)}
                     }
                 }
-                val position=available.indexOfFirst{it.first==s.id}
                 if(position>=0)NowTrackAction(queue[position].mediaId,canPlay){onPlay(queue,position,false)}
                 else IconButton(onClick={onSearch(s.title+" "+s.artist)}){Icon(Icons.Default.Search,"Encontrar faixa no NERO")}
                 var options by remember(s.id){mutableStateOf(false)}
