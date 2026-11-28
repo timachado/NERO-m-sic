@@ -1,0 +1,8 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {parseVagalume,lookupVagalume} from "./vagalume.mjs";
+const fixture={type:"exact",art:{name:"Artista Teste"},mus:[{name:"Canção de Teste",text:"Verso original fictício",url:"https://www.vagalume.com.br/artista-teste/cancao.html"}]};
+test("accepts exact match without inventing timing",()=>{const result=parseVagalume(fixture,"Canção de Teste","Artista Teste - Topic");assert.equal(result.synced,false);assert.equal(result.source,"Vagalume")});
+test("rejects wrong artist, live version, uncertain matches and malformed text",()=>{assert.equal(parseVagalume(fixture,"Canção de Teste (Ao Vivo)","Artista Teste"),null);assert.equal(parseVagalume(fixture,"Canção de Teste","Outro"),null);assert.equal(parseVagalume({...fixture,type:"aprox"},"Canção de Teste","Artista Teste"),null);assert.equal(parseVagalume({...fixture,mus:[{...fixture.mus[0],text:"\ufffdPNG"}]},"Canção de Teste","Artista Teste"),null)});
+test("uses fixed provider endpoint and encodes input",async()=>{const r=await lookupVagalume({title:"Canção de Teste",artist:"Artista Teste",apiKey:"mock-key",fetchImpl:async(url,opts)=>{assert.equal(url.origin,"https://api.vagalume.com.br");assert.equal(url.searchParams.get("apikey"),"mock-key");assert.equal(opts.redirect,"error");return Response.json(fixture)}});assert.equal(r.synced,false)});
+test("fails closed on absent credential and unavailable upstream",async()=>{await assert.rejects(lookupVagalume({title:"A",artist:"B",fetchImpl:()=>{throw new Error("unexpected request")}}),/vagalume_not_configured/);await assert.rejects(lookupVagalume({title:"A",artist:"B",apiKey:"mock-key",fetchImpl:async()=>new Response("",{status:503})}),/vagalume_unavailable/)});
