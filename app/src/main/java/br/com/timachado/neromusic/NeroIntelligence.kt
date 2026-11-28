@@ -62,6 +62,7 @@ internal fun NeroIntelligenceEntry(onOpen:()->Unit){
                 Text("NERO INTELLIGENCE",style=MaterialTheme.typography.labelMedium,color=colors.secondary,fontWeight=FontWeight.Bold)
                 Text("Seu universo musical",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
                 Text("DNA Musical, mixes, Radar e Replay",style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
+                Text("Toque para descobrir sua próxima música",style=MaterialTheme.typography.labelSmall,color=colors.primary)
             }
             Icon(Icons.Default.KeyboardArrowRight,"Abrir NERO Intelligence",tint=colors.primary)
         }
