@@ -86,7 +86,12 @@ jobs:
           for field in NERO_SUPABASE_URL NERO_SUPABASE_PUBLISHABLE_KEY NERO_GOOGLE_CLIENT_ID; do
             test -n "${!field}" || { echo "::error::Missing auth configuration: $field"; exit 1; }
           done
-          gradle :app:assembleRelease :app:lintRelease :app:testReleaseUnitTest --no-daemon
+          if [[ "$GITHUB_REF" == "refs/heads/candidate/nero-player-233" ]]; then
+            gradle :app:clean :app:assembleRelease --no-daemon --no-build-cache --max-workers=2 --stacktrace
+            gradle :app:lintRelease :app:testReleaseUnitTest --no-daemon --max-workers=2 --stacktrace
+          else
+            gradle :app:assembleRelease :app:lintRelease :app:testReleaseUnitTest --no-daemon
+          fi
       - name: Sign and verify candidate
         env:
           NERO_STORE_B64: ${{ secrets.NERO_RELEASE_KEYSTORE_B64 }}
