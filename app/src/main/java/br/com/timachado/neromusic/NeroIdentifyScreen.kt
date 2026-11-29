@@ -73,6 +73,7 @@ internal fun NeroIdentifyScreen(onBack:()->Unit,onSearch:(String)->Unit){
                         }
                     }
                     NeroIdentifyResult.NoMatch->message="Não encontrei uma correspondência. Tente outro trecho."
+                    NeroIdentifyResult.Restricted->message="Reconhecimento em teste restrito às contas autorizadas."
                     NeroIdentifyResult.Limit->message="Limite de identificações atingido."
                     NeroIdentifyResult.Unavailable->message="Reconhecimento indisponível no momento."
                 }

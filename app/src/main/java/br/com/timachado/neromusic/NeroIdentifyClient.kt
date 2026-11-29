@@ -21,6 +21,7 @@ internal data class NeroIdentifyMatch(val title:String,val artist:String,val alb
 internal sealed interface NeroIdentifyResult{
     data class Match(val value:NeroIdentifyMatch):NeroIdentifyResult
     data object NoMatch:NeroIdentifyResult
+    data object Restricted:NeroIdentifyResult
     data object Limit:NeroIdentifyResult
     data object Unavailable:NeroIdentifyResult
 }
@@ -50,6 +51,7 @@ internal object NeroIdentifyClient{
                         if(!continuation.isActive)return
                         try{
                             val value=when(response.code){
+                                403->NeroIdentifyResult.Restricted
                                 429->NeroIdentifyResult.Limit
                                 200->{
                                     val body=response.body?:error("Missing response")
