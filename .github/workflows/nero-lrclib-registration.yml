@@ -1,0 +1,22 @@
+name: NERO LRCLIB registered client check
+on:
+  push:
+    branches:
+      - candidate/nero-player-242
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verify registered app header
+        run: |
+          python3 - <<'PY'
+          import urllib.request, urllib.parse, json
+          req=urllib.request.Request("https://lrclib.net/api/search?"+urllib.parse.urlencode({"track_name":"Instinto","artist_name":"Gamadinho"}),headers={"Lrclib-App-Id":"lMzKnT1YDlhNdKR7fJb0zCZRm_xNoSp_Umjh0Nx7WyU","User-Agent":"NERO Music/1.4.1 (https://github.com/timachado/NERO-m-sic)","Accept":"application/json"})
+          with urllib.request.urlopen(req,timeout=20) as res:
+            rows=json.loads(res.read(1048576))
+            assert res.status==200 and isinstance(rows,list)
+            print(json.dumps({"status":res.status,"registered_header_sent":True,"records":len(rows),"timed":sum(bool(r.get("syncedLyrics")) for r in rows),"plain":sum(bool(r.get("plainLyrics")) for r in rows)}))
+          PY

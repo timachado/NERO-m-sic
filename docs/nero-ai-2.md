@@ -70,3 +70,6 @@ Owner screenshots confirm RC 239 plain retrieval for 181s Deixa Acontecer and no
 
 ## Build 241 — LRCLIB-only direction
 Owner cancels LyricFind because API access was not obtained. Remove catalog browser button and unused preferred source constant; LRCLIB remains sole online provider. Docs https://lrclib.net/docs.txt specify optional client registration, sequential requests, Retry-After and exact signature endpoint. Honor 429/503 cooldown plus jitter, retain bounded in-memory cache and normalized exact lookup, canonicalize explicit live labels and exact uploader prefix without crossing live/studio versions. No new provider account, paid plan, credentials, bulk scan, or production deployment. Commercial display rights still require verification independently of API access. CI and Android acceptance pending.
+
+## Build 242 — registered LRCLIB client
+Owner supplied portal screenshot confirming registered client-side application. Add public Lrclib-App-Id to every LRCLIB lookup through shared transport. No secret or server API key, no new service, no production release. Add metadata-only integration smoke test for registered header; verify HTTP 200, reject HTTP 401 and honor limits. API registration is not independent confirmation of commercial rights to lyric content. CI and Android validation pending.

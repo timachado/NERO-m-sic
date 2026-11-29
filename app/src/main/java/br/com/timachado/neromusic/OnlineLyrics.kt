@@ -164,7 +164,8 @@ internal object OnlineLyrics{
         val connection=URL(uri.toString()).openConnection() as HttpURLConnection
         connection.connectTimeout=10000;connection.readTimeout=15000;connection.instanceFollowRedirects=false
         connection.setRequestProperty("Accept","application/json")
-        connection.setRequestProperty("User-Agent","NERO Music/1.4.0 (https://github.com/timachado/NERO-m-sic)")
+        connection.setRequestProperty("Lrclib-App-Id","lMzKnT1YDlhNdKR7fJb0zCZRm_xNoSp_Umjh0Nx7WyU")
+        connection.setRequestProperty("User-Agent","NERO Music/1.4.1 (https://github.com/timachado/NERO-m-sic)")
         try{
             val status=connection.responseCode
             if(status==401||status==403)throw LyricsAuthException()
