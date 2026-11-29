@@ -66,5 +66,10 @@ class OnlineLyricsMatchTest{
         assertNull(choosePlainLyrics(title,"Gamadinho",276,listOf(plain.copy(artist="Gamadinho & Outro"))))
         assertNull(choosePlainLyrics(title,"Outro",276,listOf(plain)))
     }
+    @Test fun doesNotConfuseDuosWithSoloArtists(){
+        val row=LyricsMatch("Faixa","Artista & Parceiro",200.0,"verso fictício",false)
+        assertNull(choosePlainLyrics("Faixa","Artista",200,listOf(row)))
+        assertNull(choosePlainLyrics("Faixa","Artista e Parceiro",200,listOf(row.copy(artist="Artista"))))
+    }
     @Test fun requiresKnownDuration(){assertNull(chooseLyrics("Faixa","Artista",0,emptyList()))}
 }

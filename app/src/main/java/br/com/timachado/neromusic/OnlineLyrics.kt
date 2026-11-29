@@ -28,8 +28,8 @@ internal fun lyricArtistKey(value:String):String=when(val key=lyricsName(value))
     else->key
 }
 private val guestSuffix=Regex("""\s*[\[(](?:feat\.?|ft\.?|part\.?|participacao de|featuring)\s+([^\])]+)[\])]\s*$""")
-private val artistCredit=Regex("""\s+(?:feat\.?|ft\.?|part\.?|featuring|&|and|e|x)\s+|\s*[,;·]\s*""")
-internal data class LyricIdentity(val song:String,val primary:String,val guests:Set<String>)
+private val artistCredit=Regex("""\s+(?:feat\.?|ft\.?|part\.?|featuring|&)\s+|\s*[,;·]\s*""")
+internal data class LyricIdentity(val song:String,val primary:String,val guests:Set<String>,val explicitGuests:Boolean)
 internal fun lyricIdentity(title:String,artist:String):LyricIdentity{
     var song=lyricTitleKey(title)
     val guest=guestSuffix.find(song)
@@ -40,14 +40,14 @@ internal fun lyricIdentity(title:String,artist:String):LyricIdentity{
         .map(::lyricsName).filter{it.isNotBlank()&&it!=primary}.toSet()
     // Documented composition alias; does not remove musical version descriptors.
     if(primary=="gamadinho"&&song=="chuva de arroz (instinto)")song="instinto"
-    return LyricIdentity(song,primary,guests)
+    return LyricIdentity(song,primary,guests,guest!=null||Regex("""\s+(?:feat\.?|ft\.?|part\.?|featuring)\s+""").containsMatchIn(lyricsName(artist)))
 }
 internal fun lyricSameSong(title:String,artist:String,row:LyricsMatch,strict:Boolean):Boolean{
     val a=lyricIdentity(title,artist);val b=lyricIdentity(row.title,row.artist)
     if(a.song.isBlank()||a.primary.isBlank()||a.song!=b.song||a.primary!=b.primary)return false
     if(strict)return a.guests==b.guests
     // Missing guest metadata can still identify the composition; conflicting explicit credits cannot.
-    return a.guests.isEmpty()||b.guests.isEmpty()||a.guests==b.guests
+    return a.guests==b.guests||(a.guests.isEmpty()&&b.explicitGuests)||(b.guests.isEmpty()&&a.explicitGuests)
 }
 internal fun chooseLyrics(title:String,artist:String,seconds:Long,rows:List<LyricsMatch>):LyricsMatch?{
     if(seconds<=0||title.isBlank()||artist.isBlank())return null
@@ -78,7 +78,7 @@ internal object OnlineLyrics{
     suspend fun lookup(title:String,artist:String,seconds:Long,force:Boolean=false):LyricsMatch?{
         if(!enabled||seconds<=0||title.isBlank()||artist.isBlank())return null
         val identity=lyricIdentity(title,artist)
-        val key=Key(identity.song,identity.primary+"|"+identity.guests.sorted().joinToString("|"),seconds)
+        val key=Key(identity.song,identity.primary+"|"+identity.guests.sorted().joinToString("|")+"|"+identity.explicitGuests,seconds)
         return mutex.withLock{
             val prior=cache[key]
             val age=prior?.let{SystemClock.elapsedRealtime()-it.at}
