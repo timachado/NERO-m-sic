@@ -16,3 +16,6 @@
 
 ## Próximo caminho sem custo
 Solicitar à AudD autorização expressa de produção limitada ou crédito para desenvolvedor independente, sem cartão, renovação ou excedentes. Manter a integração testada até resposta. Caso não haja autorização, avaliar reconhecimento de catálogo próprio/autorizado como recurso separado, sem prometer cobertura universal. Nenhuma nova API de produção gratuita com cobertura equivalente foi confirmada.
+
+## Publicação autorizada pelo proprietário
+29/11/2026: proprietário solicitou explicitamente lançar a versão para os usuários. Promover o APK original homologado 244, sem recompilação ou alteração de recursos. Identify continua exclusivamente em avaliação nas contas previamente autorizadas; notas públicas deixam essa restrição explícita. Não ampliar allowlist, cota, acesso comercial ao AudD, pagamento ou configuração Supabase. Smart Lyrics e Intelligence permanecem ativos. Publicação OTA e FCM seguem verificações existentes; nenhuma alegação de disponibilidade geral de Identify.
