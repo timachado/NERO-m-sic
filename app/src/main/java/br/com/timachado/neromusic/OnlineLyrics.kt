@@ -27,10 +27,32 @@ internal fun lyricArtistKey(value:String):String=when(val key=lyricsName(value))
     "grupo revelacao","revelacao"->"grupo revelacao"
     else->key
 }
+private val guestSuffix=Regex("""\s*[\[(](?:feat\.?|ft\.?|part\.?|participacao de|featuring)\s+([^\])]+)[\])]\s*$""")
+private val artistCredit=Regex("""\s+(?:feat\.?|ft\.?|part\.?|featuring|&|and|e|x)\s+|\s*[,;·]\s*""")
+internal data class LyricIdentity(val song:String,val primary:String,val guests:Set<String>)
+internal fun lyricIdentity(title:String,artist:String):LyricIdentity{
+    var song=lyricTitleKey(title)
+    val guest=guestSuffix.find(song)
+    if(guest!=null)song=song.removeRange(guest.range).trim()
+    val artists=lyricsName(artist).split(artistCredit).map{it.trim()}.filter{it.isNotBlank()}
+    val primary=lyricArtistKey(artists.firstOrNull().orEmpty())
+    val guests=(artists.drop(1)+guest?.groupValues?.get(1).orEmpty().split(artistCredit))
+        .map(::lyricsName).filter{it.isNotBlank()&&it!=primary}.toSet()
+    // Documented composition alias; does not remove musical version descriptors.
+    if(primary=="gamadinho"&&song=="chuva de arroz (instinto)")song="instinto"
+    return LyricIdentity(song,primary,guests)
+}
+internal fun lyricSameSong(title:String,artist:String,row:LyricsMatch,strict:Boolean):Boolean{
+    val a=lyricIdentity(title,artist);val b=lyricIdentity(row.title,row.artist)
+    if(a.song.isBlank()||a.primary.isBlank()||a.song!=b.song||a.primary!=b.primary)return false
+    if(strict)return a.guests==b.guests
+    // Missing guest metadata can still identify the composition; conflicting explicit credits cannot.
+    return a.guests.isEmpty()||b.guests.isEmpty()||a.guests==b.guests
+}
 internal fun chooseLyrics(title:String,artist:String,seconds:Long,rows:List<LyricsMatch>):LyricsMatch?{
     if(seconds<=0||title.isBlank()||artist.isBlank())return null
     val matches=rows.filter{row->
-        if(lyricTitleKey(row.title)!=lyricTitleKey(title)||lyricArtistKey(row.artist)!=lyricArtistKey(artist)||
+        if(!lyricSameSong(title,artist,row,strict=row.synced)||
             !row.seconds.isFinite()||abs(row.seconds-seconds)>2.0||!validLyricText(row.text))return@filter false
         val lines=parseLyrics(row.text)
         lines.any{it.text.isNotBlank()}&&(if(row.synced) lines.any{it.at!=null}&&lines.all{it.at==null||it.at<=seconds*1000L+2000L} else lines.all{it.at==null})
@@ -40,8 +62,7 @@ internal fun chooseLyrics(title:String,artist:String,seconds:Long,rows:List<Lyri
 // Unverified recording: show only untimed text for exact song identity; never borrow timestamps.
 internal fun choosePlainLyrics(title:String,artist:String,seconds:Long,rows:List<LyricsMatch>):LyricsMatch?{
     if(title.isBlank()||artist.isBlank())return null
-    val matching=rows.filter{!it.synced&&lyricTitleKey(it.title)==lyricTitleKey(title)&&
-        lyricArtistKey(it.artist)==lyricArtistKey(artist)&&it.seconds.isFinite()&&it.seconds>0&&
+    val matching=rows.filter{!it.synced&&lyricSameSong(title,artist,it,strict=false)&&it.seconds.isFinite()&&it.seconds>0&&
         validLyricText(it.text)&&parseLyrics(it.text).let{lines->lines.isNotEmpty()&&lines.all{line->line.at==null}}}
     return matching.minByOrNull{abs(it.seconds-seconds)}
 }
@@ -56,7 +77,8 @@ internal object OnlineLyrics{
     private val cache=LinkedHashMap<Key,Cached>()
     suspend fun lookup(title:String,artist:String,seconds:Long,force:Boolean=false):LyricsMatch?{
         if(!enabled||seconds<=0||title.isBlank()||artist.isBlank())return null
-        val key=Key(lyricTitleKey(title),lyricArtistKey(artist),seconds)
+        val identity=lyricIdentity(title,artist)
+        val key=Key(identity.song,identity.primary+"|"+identity.guests.sorted().joinToString("|"),seconds)
         return mutex.withLock{
             val prior=cache[key]
             val age=prior?.let{SystemClock.elapsedRealtime()-it.at}
@@ -71,10 +93,11 @@ internal object OnlineLyrics{
         if(seconds<=0||title.isBlank()||artist.isBlank())return@withContext null
         val cleanArtist=artist.trim().replace(Regex(" - Topic$",RegexOption.IGNORE_CASE),"")
         val cleanTitle=lyricTitleKey(title)
+        val identity=lyricIdentity(title,artist)
         val queries=listOf(
             title.trim() to cleanArtist,
-            cleanTitle to lyricArtistKey(artist),
-            cleanTitle to if(lyricArtistKey(artist)=="grupo revelacao")"Revelação" else cleanArtist
+            identity.song to identity.primary,
+            identity.song to if(identity.primary=="grupo revelacao")"Revelação" else cleanArtist
         ).distinctBy{lyricsName(it.first) to lyricsName(it.second)}
         val all=mutableListOf<LyricsMatch>()
         var failure:Exception?=null
@@ -88,10 +111,12 @@ internal object OnlineLyrics{
         catch(e:LyricsAuthException){throw e}
         catch(e:LyricsRateLimitException){throw e}
         catch(e:Exception){failure=e}
-        for((queryTitle,queryArtist) in queries){
+        for((index,pair) in (queries+listOf(identity.song to identity.primary)).withIndex()){
+            val (queryTitle,queryArtist)=pair
+            val broad=index==queries.size
             kotlinx.coroutines.delay(300L)
             try{
-                all+=fetchRows(queryTitle,queryArtist)
+                all+=fetchRows(queryTitle,queryArtist,broad=broad)
                 succeeded=true
                 val match=chooseLyrics(title,artist,seconds,all)
                 if(match?.synced==true)return@withContext match
@@ -107,16 +132,16 @@ internal object OnlineLyrics{
         if(!succeeded&&failure!=null)throw failure
         chooseLyrics(title,artist,seconds,all)?:choosePlainLyrics(title,artist,seconds,all)
     }
-    private fun fetchRows(title:String,artist:String,seconds:Long?=null):List<LyricsMatch>{
+    private fun fetchRows(title:String,artist:String,seconds:Long?=null,broad:Boolean=false):List<LyricsMatch>{
         val builder=Uri.parse(if(seconds!=null)"https://lrclib.net/api/get" else "https://lrclib.net/api/search").buildUpon()
-            .appendQueryParameter("track_name",title.take(200))
-            .appendQueryParameter("artist_name",artist.take(200))
+        if(broad)builder.appendQueryParameter("q",(title+" "+artist).take(250))
+        else builder.appendQueryParameter("track_name",title.take(200)).appendQueryParameter("artist_name",artist.take(200))
         if(seconds!=null)builder.appendQueryParameter("duration",seconds.toString())
         val uri=builder.build()
         val connection=URL(uri.toString()).openConnection() as HttpURLConnection
         connection.connectTimeout=10000;connection.readTimeout=15000;connection.instanceFollowRedirects=false
         connection.setRequestProperty("Accept","application/json")
-        connection.setRequestProperty("User-Agent","NERO Music/1.3.8 (https://github.com/timachado/NERO-m-sic)")
+        connection.setRequestProperty("User-Agent","NERO Music/1.3.9 (https://github.com/timachado/NERO-m-sic)")
         try{
             val status=connection.responseCode
             if(status==401||status==403)throw LyricsAuthException()
@@ -137,6 +162,12 @@ internal object OnlineLyrics{
                 listOfNotNull(
                     row.optString("syncedLyrics").takeIf{it!="null"&&validLyricText(it)}?.let{LyricsMatch(name,performer,length,it,true)},
                     row.optString("plainLyrics").takeIf{it!="null"&&validLyricText(it)}?.let{LyricsMatch(name,performer,length,it,false)}
+                        ?:row.optString("syncedLyrics").takeIf{it!="null"&&validLyricText(it)}?.let{timed->
+                            val lines=parseLyrics(timed)
+                            if(lines.any{it.at!=null}&&lines.any{it.text.isNotBlank()})
+                                LyricsMatch(name,performer,length,lines.filter{it.text.isNotBlank()}.joinToString("\n"){it.text},false)
+                            else null
+                        }
                 )
             }
         }finally{connection.disconnect()}

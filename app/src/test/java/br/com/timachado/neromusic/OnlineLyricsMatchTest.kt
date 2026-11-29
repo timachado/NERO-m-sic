@@ -49,5 +49,22 @@ class OnlineLyricsMatchTest{
         assertNull(choosePlainLyrics("Deixa Acontecer","Grupo Revelação",181,listOf(plain.copy(text="[00:01]verso fictício"))))
         assertEquals(plain,choosePlainLyrics("Deixa Acontecer","Grupo Revelação",181,listOf(plain)))
     }
+    @Test fun normalizesGuestPlacementForSyncedMatches(){
+        val row=LyricsMatch("Faixa","Artista & Convidado",276.0,"[00:01]verso fictício",true)
+        assertEquals(row,chooseLyrics("Faixa (feat. Convidado)","Artista",276,listOf(row)))
+        assertNull(chooseLyrics("Faixa (feat. Outra)","Artista",276,listOf(row)))
+        assertNull(chooseLyrics("Faixa","Artista",276,listOf(row)))
+        assertNull(chooseLyrics("Faixa (Ao Vivo) (feat. Convidado)","Artista",276,listOf(row)))
+    }
+    @Test fun knownGamadinhoAliasUsesRecordingAndGuestChecks(){
+        val plain=LyricsMatch("Instinto","Gamadinho",220.0,"verso fictício",false)
+        val synced=LyricsMatch("Instinto","Gamadinho, Antônia",276.0,"[00:01]verso fictício",true)
+        val title="Chuva de Arroz (Instinto) (feat. Antônia)"
+        assertEquals(plain,choosePlainLyrics(title,"Gamadinho",276,listOf(plain)))
+        assertEquals(synced,chooseLyrics(title,"Gamadinho",276,listOf(synced)))
+        assertNull(chooseLyrics(title,"Gamadinho",276,listOf(synced.copy(seconds=220.0))))
+        assertNull(choosePlainLyrics(title,"Gamadinho",276,listOf(plain.copy(artist="Gamadinho & Outro"))))
+        assertNull(choosePlainLyrics(title,"Outro",276,listOf(plain)))
+    }
     @Test fun requiresKnownDuration(){assertNull(chooseLyrics("Faixa","Artista",0,emptyList()))}
 }

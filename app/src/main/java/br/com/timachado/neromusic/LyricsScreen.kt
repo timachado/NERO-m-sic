@@ -97,7 +97,7 @@ internal fun LyricsScreen(mediaId:String,title:String,artist:String,position:Lon
                 val match=OnlineLyrics.lookup(title,artist,seconds,force=revision>0)
                 if(match!=null){
                     lines=parseLyrics(match.text)
-                    if(lines.isNotEmpty())source=if(kotlin.math.abs(match.seconds-seconds)>2.0)"LRCLIB · letra da música; pode variar nesta gravação" else "LRCLIB · consulta online"
+                    if(lines.isNotEmpty())source=if(!match.synced&&(kotlin.math.abs(match.seconds-seconds)>2.0||!lyricSameSong(title,artist,match,strict=true)))"LRCLIB · letra da música; pode variar nesta gravação" else "LRCLIB · consulta online"
                     else notice="Nenhuma letra compatível encontrada."
                 }else notice="Nenhuma letra compatível com esta gravação."
             }else if(OnlineLyrics.enabled&&seconds<=0)notice="Aguardando os dados da faixa."

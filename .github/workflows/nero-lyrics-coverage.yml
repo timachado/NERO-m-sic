@@ -1,0 +1,39 @@
+name: NERO lyrics coverage audit
+on:
+  push:
+    branches:
+      - candidate/nero-player-240
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check reported tracks and metadata variants
+        run: |
+          python3 - <<'PY'
+          import urllib.request, urllib.parse, urllib.error, json, time
+          probes=[
+            ("get",{"track_name":"Deixa Acontecer","artist_name":"Grupo Revelação","duration":181}),
+            ("search",{"track_name":"Deixa Acontecer","artist_name":"Grupo Revelação"}),
+            ("get",{"track_name":"Chuva de Arroz (Instinto) (feat. Antônia)","artist_name":"Gamadinho","duration":276}),
+            ("search",{"track_name":"Chuva de Arroz (Instinto)","artist_name":"Gamadinho"}),
+            ("search",{"track_name":"Instinto","artist_name":"Gamadinho"}),
+            ("search",{"q":"Instinto Gamadinho Antônia"}),
+          ]
+          for endpoint, params in probes:
+            try:
+              req=urllib.request.Request("https://lrclib.net/api/"+endpoint+"?"+urllib.parse.urlencode(params),headers={"User-Agent":"NERO Music coverage audit/1.0 (https://github.com/timachado/NERO-m-sic)","Accept":"application/json"})
+              with urllib.request.urlopen(req,timeout=12) as res:
+                rows=json.loads(res.read(1048576))
+                if isinstance(rows,dict): rows=[rows]
+                print(json.dumps({"endpoint":endpoint,"query":params,"status":res.status,"count":len(rows),"records":[{"title":r.get("trackName"),"artist":r.get("artistName"),"duration":r.get("duration"),"timed":bool(r.get("syncedLyrics")),"plain":bool(r.get("plainLyrics"))} for r in rows[:20]]},ensure_ascii=False))
+            except urllib.error.HTTPError as exc:
+              print(json.dumps({"endpoint":endpoint,"query":params,"status":exc.code},ensure_ascii=False))
+              if exc.code in (429,503): break
+            except (OSError,ValueError) as exc:
+              print(json.dumps({"endpoint":endpoint,"query":params,"error":type(exc).__name__},ensure_ascii=False))
+            time.sleep(0.5)
+          PY
