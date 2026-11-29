@@ -43,7 +43,7 @@ internal fun lyricIdentity(title:String,artist:String):LyricIdentity{
     // Remove an exact uploader prefix, but never an arbitrary title fragment.
     val prefix=artists.firstOrNull().orEmpty()+" - "
     if(prefix.length>3&&song.startsWith(prefix))song=song.removePrefix(prefix).trim()
-    song=song.replace(Regex("""(?:s*[-–]s*ao vivo|s*(ao vivo)|s*(live)|s*[live])+$""")," (ao vivo)")
+    song=song.replace(Regex("""(?:\s*[-–]\s*ao vivo|\s*\(ao vivo\)|\s*\(live\)|\s*\[live\])+$""")," (ao vivo)")
     val guests=(artists.drop(1)+guest?.groupValues?.get(1).orEmpty().split(artistCredit))
         .map(::lyricsName).filter{it.isNotBlank()&&it!=primary}.toSet()
     // Documented composition alias; does not remove musical version descriptors.
@@ -103,7 +103,7 @@ internal object OnlineLyrics{
     private suspend fun fetch(title:String,artist:String,seconds:Long):LyricsMatch?=withContext(Dispatchers.IO){
         if(seconds<=0||title.isBlank()||artist.isBlank())return@withContext null
         val cleanArtist=artist.trim().replace(Regex(" - Topic$",RegexOption.IGNORE_CASE),"")
-         val identity=lyricIdentity(title,artist)
+        val identity=lyricIdentity(title,artist)
         val queries=listOf(
             title.trim() to cleanArtist,
             identity.song to identity.primary,
