@@ -16,6 +16,10 @@ import kotlin.math.abs
 
 internal class LyricsAuthException:Exception()
 internal class LyricsRateLimitException:Exception()
+internal fun lyricRetryDelayMs(header:String?,jitter:Double):Long{
+    val seconds=header?.trim()?.toLongOrNull()?.coerceIn(1L,86400L)?:60L
+    return (seconds*1000L*(1.0+jitter.coerceIn(0.0,0.3))).toLong()
+}
 internal data class LyricsMatch(val title:String,val artist:String,val seconds:Double,val text:String,val synced:Boolean)
 internal fun lyricsName(value:String):String=Normalizer.normalize(value.trim(),Normalizer.Form.NFD)
     .replace(Regex("\\p{M}+"),"").replace(Regex(" - Topic$",RegexOption.IGNORE_CASE),"")
@@ -36,6 +40,10 @@ internal fun lyricIdentity(title:String,artist:String):LyricIdentity{
     if(guest!=null)song=song.removeRange(guest.range).trim()
     val artists=lyricsName(artist).split(artistCredit).map{it.trim()}.filter{it.isNotBlank()}
     val primary=lyricArtistKey(artists.firstOrNull().orEmpty())
+    // Remove an exact uploader prefix, but never an arbitrary title fragment.
+    val prefix=artists.firstOrNull().orEmpty()+" - "
+    if(prefix.length>3&&song.startsWith(prefix))song=song.removePrefix(prefix).trim()
+    song=song.replace(Regex("""(?:s*[-–]s*ao vivo|s*(ao vivo)|s*(live)|s*[live])+$""")," (ao vivo)")
     val guests=(artists.drop(1)+guest?.groupValues?.get(1).orEmpty().split(artistCredit))
         .map(::lyricsName).filter{it.isNotBlank()&&it!=primary}.toSet()
     // Documented composition alias; does not remove musical version descriptors.
@@ -66,15 +74,14 @@ internal fun choosePlainLyrics(title:String,artist:String,seconds:Long,rows:List
         validLyricText(it.text)&&parseLyrics(it.text).let{lines->lines.isNotEmpty()&&lines.all{line->line.at==null}}}
     return matching.minByOrNull{abs(it.seconds-seconds)}
 }
-// Intended provider order: licensed LyricFind first, LRCLIB as fallback.
-// Only LRCLIB is wired in this pilot; no unofficial LyricFind endpoint is assumed.
-internal const val PREFERRED_LYRICS_SOURCE="https://lyrics.lyricfind.com/"
+// LRCLIB is the only online provider. No external lyrics browser fallback.
 internal object OnlineLyrics{
     val enabled:Boolean get()=BuildConfig.DEBUG||BuildConfig.NERO_ONLINE_LYRICS_PILOT
     private data class Key(val title:String,val artist:String,val seconds:Long)
     private data class Cached(val at:Long,val match:LyricsMatch?)
     private val mutex=Mutex()
-    private val cache=LinkedHashMap<Key,Cached>()
+    private val cache=LinkedHashMap<Key,Cached>(32,0.75f,true)
+    private var retryAfterAt=0L
     suspend fun lookup(title:String,artist:String,seconds:Long,force:Boolean=false):LyricsMatch?{
         if(!enabled||seconds<=0||title.isBlank()||artist.isBlank())return null
         val identity=lyricIdentity(title,artist)
@@ -82,18 +89,21 @@ internal object OnlineLyrics{
         return mutex.withLock{
             val prior=cache[key]
             val age=prior?.let{SystemClock.elapsedRealtime()-it.at}
-            if(prior!=null&&age!=null&&age in 0L..(if(force)15000L else if(prior.match==null)120000L else 600000L))return@withLock prior.match
+            if(prior!=null&&age!=null&&age in 0L..(if(force)15000L else if(prior.match==null)120000L else if(prior.match.synced)1800000L else 600000L))return@withLock prior.match
+            if(SystemClock.elapsedRealtime()<retryAfterAt){
+                if(prior?.match!=null)return@withLock prior.match
+                throw LyricsRateLimitException()
+            }
             val result=fetch(title,artist,seconds)
             cache[key]=Cached(SystemClock.elapsedRealtime(),result)
-            while(cache.size>12)cache.remove(cache.keys.first())
+            while(cache.size>32)cache.remove(cache.keys.first())
             result
         }
     }
     private suspend fun fetch(title:String,artist:String,seconds:Long):LyricsMatch?=withContext(Dispatchers.IO){
         if(seconds<=0||title.isBlank()||artist.isBlank())return@withContext null
         val cleanArtist=artist.trim().replace(Regex(" - Topic$",RegexOption.IGNORE_CASE),"")
-        val cleanTitle=lyricTitleKey(title)
-        val identity=lyricIdentity(title,artist)
+         val identity=lyricIdentity(title,artist)
         val queries=listOf(
             title.trim() to cleanArtist,
             identity.song to identity.primary,
@@ -103,7 +113,7 @@ internal object OnlineLyrics{
         var failure:Exception?=null
         var succeeded=false
         try{
-            all+=fetchRows(cleanTitle,cleanArtist,seconds)
+            if(seconds in 1L..3600L)all+=fetchRows(title.trim(),cleanArtist,seconds)
             succeeded=true
             val exact=chooseLyrics(title,artist,seconds,all)
             if(exact?.synced==true)return@withContext exact
@@ -111,6 +121,19 @@ internal object OnlineLyrics{
         catch(e:LyricsAuthException){throw e}
         catch(e:LyricsRateLimitException){throw e}
         catch(e:Exception){failure=e}
+        if(seconds in 1L..3600L&&(lyricsName(title)!=identity.song||lyricsName(cleanArtist)!=identity.primary)){
+            kotlinx.coroutines.delay(300L)
+            try{
+                all+=fetchRows(identity.song,identity.primary,seconds)
+                succeeded=true
+                val exact=chooseLyrics(title,artist,seconds,all)
+                if(exact?.synced==true)return@withContext exact
+            }catch(e:kotlinx.coroutines.CancellationException){throw e}
+            catch(e:LyricsAuthException){throw e}
+            catch(e:LyricsRateLimitException){
+                return@withContext chooseLyrics(title,artist,seconds,all)?:choosePlainLyrics(title,artist,seconds,all)?:throw e
+            }catch(e:Exception){failure=e}
+        }
         for((index,pair) in (queries+listOf(identity.song to identity.primary)).withIndex()){
             val (queryTitle,queryArtist)=pair
             val broad=index==queries.size
@@ -141,11 +164,14 @@ internal object OnlineLyrics{
         val connection=URL(uri.toString()).openConnection() as HttpURLConnection
         connection.connectTimeout=10000;connection.readTimeout=15000;connection.instanceFollowRedirects=false
         connection.setRequestProperty("Accept","application/json")
-        connection.setRequestProperty("User-Agent","NERO Music/1.3.9 (https://github.com/timachado/NERO-m-sic)")
+        connection.setRequestProperty("User-Agent","NERO Music/1.4.0 (https://github.com/timachado/NERO-m-sic)")
         try{
             val status=connection.responseCode
             if(status==401||status==403)throw LyricsAuthException()
-            if(status==429)throw LyricsRateLimitException()
+            if(status==429||status==503){
+                retryAfterAt=SystemClock.elapsedRealtime()+lyricRetryDelayMs(connection.getHeaderField("Retry-After"),kotlin.random.Random.nextDouble(0.0,0.3))
+                throw LyricsRateLimitException()
+            }
             if(status==404)return emptyList()
             check(status==200)
             val bytes=connection.inputStream.use{input->

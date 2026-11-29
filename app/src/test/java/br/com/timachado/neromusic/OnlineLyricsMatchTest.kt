@@ -71,5 +71,16 @@ class OnlineLyricsMatchTest{
         assertNull(choosePlainLyrics("Faixa","Artista",200,listOf(row)))
         assertNull(choosePlainLyrics("Faixa","Artista e Parceiro",200,listOf(row.copy(artist="Artista"))))
     }
+    @Test fun retryAfterHonored(){
+        assertEquals(12000L,lyricRetryDelayMs("12",0.0))
+        assertEquals(15000L,lyricRetryDelayMs("12",0.25))
+        assertEquals(60000L,lyricRetryDelayMs(null,0.0))
+    }
+    @Test fun canonicalizesOnlyExplicitLiveMarkersAndUploaderPrefix(){
+        val row=LyricsMatch("Faixa - Ao Vivo","Artista",200.0,"[00:01]verso fictício",true)
+        assertEquals(row,chooseLyrics("Artista - Faixa (Live)","Artista",200,listOf(row)))
+        assertNull(chooseLyrics("Faixa","Artista",200,listOf(row)))
+        assertNull(chooseLyrics("Faixa (Remix)","Artista",200,listOf(row)))
+    }
     @Test fun requiresKnownDuration(){assertNull(chooseLyrics("Faixa","Artista",0,emptyList()))}
 }

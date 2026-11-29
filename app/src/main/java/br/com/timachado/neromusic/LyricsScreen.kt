@@ -1,7 +1,6 @@
 package br.com.timachado.neromusic
 
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.AtomicFile
@@ -140,11 +139,6 @@ internal fun LyricsScreen(mediaId:String,title:String,artist:String,position:Lon
             Text(notice?:"Letra indisponível para esta gravação.",color=Color.LightGray)
             Text("Duração identificada: "+if(seconds>0)"${seconds/60}:${(seconds%60).toString().padStart(2,'0')} (${seconds}s)" else "desconhecida",color=Color.LightGray,fontSize=12.sp)
             if(OnlineLyrics.enabled&&seconds>0)TextButton(onClick={revision++}){Text("Tentar novamente")}
-            if(title.isNotBlank()&&artist.isNotBlank())TextButton(onClick={
-                val url=Uri.parse("https://www.google.com/search").buildUpon().appendQueryParameter("q","site:lyrics.lyricfind.com "+(title+" "+displayArtistName(artist)).take(250)).build()
-                try{context.startActivity(Intent(Intent.ACTION_VIEW,url))}
-                catch(_:Exception){notice="Não há navegador disponível."}
-            }){Text("Consultar catálogo LyricFind (opcional)")}
             Spacer(Modifier.weight(1f))
         }else{
             LazyColumn(state=state,modifier=Modifier.weight(1f).fillMaxWidth(),contentPadding=PaddingValues(vertical=18.dp),verticalArrangement=Arrangement.spacedBy(15.dp)){
