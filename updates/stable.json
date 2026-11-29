@@ -2,10 +2,10 @@
   "applicationId": "br.com.timachado.neromusic",
   "channel": "stable",
   "published": true,
-  "versionCode": 242,
-  "versionName": "1.4.1",
-  "downloadUrl": "https://github.com/timachado/NERO-m-sic/releases/download/v1.4.1/NERO-Music.apk",
-  "sha256": "bc6af210f717620185f8ac548fec7e8fca58a95fce5da212ea13dbe314367a12",
-  "publishedAt": "2026-11-29T10:27:02Z",
-  "releaseNotes": "• NERO Intelligence: toque na capa ou no título para reproduzir recomendações.\n• Smart Lyrics: busca automática de letras com LRCLIB, destaque e rolagem sincronizados quando disponíveis.\n• Letras sem sincronização quando não há correspondência de tempos para a gravação.\n• Melhorias de navegação e experiência do player.\n"
+  "versionCode": 244,
+  "versionName": "1.4.3",
+  "downloadUrl": "https://github.com/timachado/NERO-m-sic/releases/download/v1.4.3/NERO-Music.apk",
+  "sha256": "f12cc119cead3fc98353faa5408a6a31d75fcdbffed10192cc0907ae01a3493d",
+  "publishedAt": "2026-11-29T14:57:53Z",
+  "releaseNotes": "• NERO Identify: reconhecimento musical e histórico, em avaliação restrita às contas autorizadas.\n• Smart Lyrics: busca automática, sincronização e rolagem quando disponíveis.\n• NERO Intelligence preservado.\n• A disponibilidade geral do reconhecimento depende da autorização do fornecedor; nenhuma contratação ou ampliação de cota realizada.\n"
 }
