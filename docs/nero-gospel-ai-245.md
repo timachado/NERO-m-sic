@@ -5,3 +5,6 @@ Base: versão comercial 244. Proprietário solicitou Gospel AI e acesso geral ao
 
 ## Build 246
 Owner requested Identify quotas in the Free/Premium plans comparison. Based on current main with deployed server quota policy (3 Free / 10 Premium cumulative, 200 global), plus all Gospel AI changes from successful RC 245. Display quotas in existing plan cards; clarify cumulative and service-dependent availability, update stale restricted-account and limit messages. No billing, database, provider or quota changes. Signed RC pending; preserve Identify and Smart Lyrics flags.
+
+## Homologação 246 e publicação
+Proprietário confirmou a validação Android da Build 246 (1.4.5). CI assinada 46576666999, artefato 15453720592. Promover o APK original, sem recompilação. Identify já aberto a contas Google autenticadas conforme autorização anterior do proprietário; Free 3/Premium 10 cumulativos, teto global de 200 e cooldown 15s. Nenhuma alteração adicional de acesso, cobrança ou assinatura. A disponibilidade da AudD não é garantida após o fim da franquia. Publicação OTA e FCM seguem verificações existentes.
