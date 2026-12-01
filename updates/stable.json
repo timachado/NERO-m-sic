@@ -2,10 +2,10 @@
   "applicationId": "br.com.timachado.neromusic",
   "channel": "stable",
   "published": true,
-  "versionCode": 244,
-  "versionName": "1.4.3",
-  "downloadUrl": "https://github.com/timachado/NERO-m-sic/releases/download/v1.4.3/NERO-Music.apk",
-  "sha256": "f12cc119cead3fc98353faa5408a6a31d75fcdbffed10192cc0907ae01a3493d",
-  "publishedAt": "2026-11-29T14:57:53Z",
-  "releaseNotes": "• NERO Identify: reconhecimento musical e histórico, em avaliação restrita às contas autorizadas.\n• Smart Lyrics: busca automática, sincronização e rolagem quando disponíveis.\n• NERO Intelligence preservado.\n• A disponibilidade geral do reconhecimento depende da autorização do fornecedor; nenhuma contratação ou ampliação de cota realizada.\n"
+  "versionCode": 246,
+  "versionName": "1.4.5",
+  "downloadUrl": "https://github.com/timachado/NERO-m-sic/releases/download/v1.4.5/NERO-Music.apk",
+  "sha256": "c71b7148385b0f19d0386f10111b3cb18d6c0ce30395bc4c463e99615df44623",
+  "publishedAt": "2026-12-01T04:58:19Z",
+  "releaseNotes": "• Novo gênero Gospel AI, separado do Gospel tradicional.\n• NERO Identify disponível para contas NERO autenticadas com Google: Free até 3 e Premium até 10 identificações cumulativas por conta, sem renovação automática, sujeitos ao limite global e à disponibilidade do serviço.\n• Comparativo de planos e mensagens do Identify atualizados.\n• Smart Lyrics e NERO Intelligence preservados.\n"
 }
