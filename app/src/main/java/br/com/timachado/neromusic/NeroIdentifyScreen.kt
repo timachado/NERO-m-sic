@@ -73,8 +73,8 @@ internal fun NeroIdentifyScreen(onBack:()->Unit,onSearch:(String)->Unit){
                         }
                     }
                     NeroIdentifyResult.NoMatch->message="Não encontrei uma correspondência. Tente outro trecho."
-                    NeroIdentifyResult.Restricted->message="Reconhecimento em teste restrito às contas autorizadas."
-                    NeroIdentifyResult.Limit->message="Limite de identificações atingido."
+                    NeroIdentifyResult.Restricted->message="Entre com uma conta Google válida do NERO para identificar músicas."
+                    NeroIdentifyResult.Limit->message="Limite de identificações atingido. Free: até 3; Premium: até 10. O serviço também possui limite global."
                     NeroIdentifyResult.Unavailable->message="Reconhecimento indisponível no momento."
                 }
             }catch(e:CancellationException){throw e}
@@ -178,7 +178,7 @@ internal fun NeroIdentifyScreen(onBack:()->Unit,onSearch:(String)->Unit){
         Text("Que música é essa?",style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
         if(!NeroIdentifyClient.enabled)Text("Reconhecimento em preparação. O microfone não será ativado nesta versão.")
         else if(uid==null||!ready)Text("Entre na sua conta NERO para identificar músicas.")
-        else Text("Identifique músicas do rádio ou do ambiente.")
+        else Text("Identifique músicas do rádio ou do ambiente. Free: até 3 · Premium: até 10 identificações cumulativas, conforme disponibilidade.")
         if(busy){CircularProgressIndicator();OutlinedButton(onClick={job?.cancel();message=null}){Text("Cancelar")}}
         else Button(enabled=NeroIdentifyClient.enabled&&foreground&&ready&&uid!=null,onClick={consent=true},modifier=Modifier.fillMaxWidth()){Text("Identificar música")}
         if(historyOwner!=null&&!busy)TextButton(onClick={historyOpen=true}){Text(if(historyEnabled)"Histórico · "+history.size+" músicas" else "Ativar histórico de identificações")}

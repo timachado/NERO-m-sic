@@ -96,6 +96,7 @@ internal fun PlansScreen(onBack:()->Unit,modifier:Modifier=Modifier,canPlayToget
             Text("NERO Free",fontSize=23.sp,fontWeight=FontWeight.Bold)
             Text("Acesso gratuito",color=premiumCyan)
             listOf("Player de música e busca","Reprodução aleatória","Login Google","Favoritos e playlists","Sincronização básica da biblioteca","NERO Radar","NERO DJ · degustação","NERO Together · participar por convite").forEach { PlanFeature(it,true) }
+            PlanFeature("NERO Identify · até 3 identificações",NeroIdentifyClient.enabled)
             PlanFeature("Smart Mix, Daily Mix e Discovery online",NativeMusicCatalog.enabled)
             if(!NativeMusicCatalog.enabled)Text("Recursos online indisponíveis nesta versão.",fontSize=12.sp,color=Color.LightGray)
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
@@ -130,6 +131,8 @@ internal fun PlansScreen(onBack:()->Unit,modifier:Modifier=Modifier,canPlayToget
             }
             listOf("Tudo do Free","Reprodução na ordem escolhida","Voltar, repetir e ajustar posição","Controle da fila","NERO DJ · mixes personalizados","NERO Studio · temas exclusivos","Personalização avançada do player","NERO Replay 365","NERO Smart Library","Backup e exportação avançada","Smart Mix e Daily Mix avançados").forEach { PlanFeature(it,premium) }
             PlanFeature("NERO Together · criar salas e sincronizar músicas",premium)
+            PlanFeature("NERO Identify · até 10 identificações",premium&&NeroIdentifyClient.enabled)
+            Text("Cotas cumulativas por conta, sem renovação automática, sujeitas à disponibilidade do serviço e ao limite global.",fontSize=12.sp,color=Color.LightGray)
             PlanFeature("Suporte prioritário · previsto",false)
             HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
             Text("Coleção de temas do player",fontWeight=FontWeight.Bold,color=premiumCyan)
