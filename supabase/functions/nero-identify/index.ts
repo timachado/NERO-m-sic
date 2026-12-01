@@ -1,4 +1,4 @@
-// DRAFT: not deployed. Keep provider and pilot allowlist configured server-side.
+// NERO Identify: authenticated access with existing hard quota. Provider token remains server-side.
 // Bundle this adapter beside index.ts before deploying the function.
 import {validIdentifyWav, recognizeAudD} from "./audd.mjs";
 
@@ -9,8 +9,7 @@ Deno.serve(async (req:Request)=>{
   const token=Deno.env.get("AUDD_API_TOKEN");
   const url=Deno.env.get("SUPABASE_URL");
   const service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  const allow=new Set((Deno.env.get("NERO_IDENTIFY_PILOT_UIDS")||"").split(",").map(s=>s.trim()).filter(Boolean));
-  if(!token||!url||!service||!allow.size)return reply(503,{status:"unavailable"});
+  if(!token||!url||!service)return reply(503,{status:"unavailable"});
   const auth=req.headers.get("authorization")||"";
   if(!/^Bearer [A-Za-z0-9_.-]{20,8192}$/.test(auth))return reply(401,{status:"unavailable"});
   if(req.headers.get("content-type")?.split(";")[0]!=="audio/wav")return reply(415,{status:"unavailable"});
@@ -22,7 +21,12 @@ Deno.serve(async (req:Request)=>{
     const userRes=await fetch(url+"/auth/v1/user",{headers:{apikey:service,authorization:auth},redirect:"error",signal:AbortSignal.timeout(5000)});
     if(!userRes.ok)return reply(401,{status:"unavailable"});
     const user=await userRes.json();
-    if(typeof user.id!=="string"||user.is_anonymous===true||!allow.has(user.id))return reply(403,{status:"unavailable"});
+    if(typeof user.id!=="string"||user.is_anonymous===true)return reply(403,{status:"unavailable"});
+    // Match the existing NERO Google account policy, using Auth-managed metadata.
+    const meta=user.app_metadata;
+    const linkedGoogle=meta?.provider==="email"&&Array.isArray(meta.providers)&&meta.providers.includes("google")&&
+      Array.isArray(user.identities)&&user.identities.some((identity:any)=>identity?.provider==="google"&&identity?.user_id===user.id);
+    if(meta?.provider!=="google"&&!linkedGoogle)return reply(403,{status:"unavailable"});
     if(!req.body)return reply(400,{status:"unavailable"});
     audio=new Uint8Array(MAX);
     const reader=req.body.getReader();let size=0;
