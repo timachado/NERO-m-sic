@@ -19,9 +19,9 @@ class NeroGenreDiscoveryTest{
     }
     @Test fun expandedGenresShareDiscoveryAndReleaseOptions(){
         assertEquals(listOf("Sertanejo","Funk","Pagode","Gospel","Forró","Piseiro","Arrocha","Trap","Hip-hop","Pop","Samba","MPB"),neroGenreLabels.take(12))
-        assertEquals(44,neroGenres.size)
-        assertEquals(44,neroGenreLabels.size)
-        assertEquals(45,neroReleaseGenreOptions.size)
+        assertEquals(45,neroGenres.size)
+        assertEquals(45,neroGenreLabels.size)
+        assertEquals(46,neroReleaseGenreOptions.size)
         assertEquals(neroGenreLabels.size,neroGenreLabels.distinct().size)
         assertTrue(neroGenreLabels.all{genreForQuery(it)!=null})
         assertEquals("Funk",genreForQuery("funk carioca novidades")?.label)
@@ -33,6 +33,22 @@ class NeroGenreDiscoveryTest{
         assertEquals("R&B",genreForQuery("rnb")?.label)
         assertEquals(listOf("funk carioca"),radarGenres(listOf("MC Tuto")))
         assertFalse(requireNotNull(genreForQuery("Funk")).matchesArtist("Clayton & Romário"))
+    }
+    @Test fun gospelAiIsSeparateAndDiscoverable(){
+        val ai=requireNotNull(genreForQuery("Gospel IA"))
+        assertEquals("Gospel AI",ai.label)
+        assertEquals(ai,genreForQuery("gospel ai novidades"))
+        assertEquals(ai,djGenre("quero gospel ia para relaxar"))
+        assertEquals("Gospel",genreForQuery("gospel")?.label)
+        assertTrue(ai.matchesArtist("Hikari de Jesus - Topic"))
+        assertTrue(ai.matchesArtist("Geração de Anjos"))
+        assertFalse(ai.matchesArtist("Gabriela Rocha"))
+        assertFalse(requireNotNull(genreForQuery("Gospel")).matchesArtist("Hikari de Jesus"))
+        assertTrue("Gospel AI" in neroFeaturedGenreLabels)
+        assertTrue(("Gospel AI" to "gospel ai") in neroReleaseGenreOptions)
+        val hit=NativeMusicHit("abcdefghijk","Louvor","Kiara Iasmine",100)
+        val ordinary=NativeMusicHit("abcdefghijl","Louvor","Fernandinho",100)
+        assertEquals(listOf(hit),genreTracks(ai,listOf(ordinary,hit,hit)))
     }
     @Test fun selectionPreservesOnlyCuratedArtists(){
         val genre=requireNotNull(genreForQuery("Pagode"))

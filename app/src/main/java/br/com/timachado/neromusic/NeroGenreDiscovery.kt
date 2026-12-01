@@ -15,6 +15,8 @@ internal val neroGenres=listOf(
     NeroGenre("Sertanejo",listOf("Zé Neto e Cristiano","Jorge e Mateus","Henrique e Juliano","Clayton e Romário","Hugo e Guilherme","Marília Mendonça","Maiara e Maraisa","Gusttavo Lima","Luan Santana","Matheus e Kauan","Ana Castela","Simone Mendes","Zezé Di Camargo e Luciano","Chitãozinho e Xororó")),
     NeroGenre("Pop Brasil",listOf("Anitta","Ludmilla","Pabllo Vittar","Luísa Sonza","Jão","IZA","Gloria Groove","Melim"),"pop",listOf("pop","pop nacional","pop brasileiro")),
     NeroGenre("Gospel",listOf("Fernandinho","Gabriela Rocha","Aline Barros","Diante do Trono","Isaias Saad","Anderson Freire","Morada","Bruna Karla","Cassiane")),
+    // Projects publicly disclosed as AI-assisted/virtual; separate from conventional Gospel.
+    NeroGenre("Gospel AI",listOf("Hikari de Jesus","Kiara Iasmine","Geração de Anjos"),"gospel ai",listOf("gospel ia","gospel inteligência artificial","louvor ai","louvor ia","gospel com ia")),
     NeroGenre("Forró",listOf("Wesley Safadão","Xand Avião","Nattan","Zé Vaqueiro","Tarcísio do Acordeon","João Gomes","Aviões do Forró","Calcinha Preta","Limão com Mel")),
     NeroGenre("Samba",listOf("Zeca Pagodinho","Martinho da Vila","Beth Carvalho","Alcione","Cartola","Jorge Aragão","Paulinho da Viola","Fundo de Quintal")),
     NeroGenre("Rock",listOf("Queen","AC/DC","Legião Urbana","Nirvana","Foo Fighters","The Beatles","Iron Maiden","Guns N' Roses")),
@@ -57,7 +59,7 @@ internal val neroGenres=listOf(
     NeroGenre("Louvor e adoração",listOf("Diante do Trono","Morada","Gabriela Rocha","Isaias Saad","Hillsong Worship","Elevation Worship","Bethel Music"),"worship",listOf("worship","louvor","adoração"))
 )
 internal fun NeroGenre.searchKeys()=(listOf(label)+aliases).map(::genreKey).filter{it.isNotBlank()}.distinct()
-internal val neroFeaturedGenreLabels=listOf("Sertanejo","Funk","Pagode","Gospel","Forró","Piseiro","Arrocha","Trap","Hip-hop","Pop","Samba","MPB")
+internal val neroFeaturedGenreLabels=listOf("Sertanejo","Funk","Pagode","Gospel","Forró","Piseiro","Arrocha","Trap","Hip-hop","Pop","Samba","MPB","Gospel AI")
 internal val neroGenreLabels:List<String> = (neroFeaturedGenreLabels+listOf("Rock","Eletrônica","Reggae","Pop internacional","Rap internacional")+neroGenres.map{if(it.label=="Pop Brasil")"Pop" else it.label}).distinct()
 internal val neroReleaseGenreOptions:List<Pair<String,String?>> = listOf("Todos" to null)+neroGenreLabels.mapNotNull{label->genreForQuery(label)?.let{label to it.releaseTag}}
 internal fun genreForQuery(query:String):NeroGenre?{
