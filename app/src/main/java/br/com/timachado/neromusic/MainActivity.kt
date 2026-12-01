@@ -371,7 +371,7 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
     val currentLocal=tracks.firstOrNull{it.id.toString()==nowId}
     val savedDestinations=savedIndex.destinations(nowOpenRef,currentLocal?.id)
     val openPremiumOffer:()->Unit={playerAlbum=null;playerArtist=null;fullPlayer=false;showAccount=false;showEq=false;showLyrics=false;showQueue=false;if(tab!=5){premiumReturnTab=tab;tab=5}}
-    val miniCanDismiss=nowId.isNotEmpty()&&!playing&&!playRequested&&!buffering
+    val miniCanDismiss=nowId.isNotEmpty()&&!playing&&!playRequested&&!buffering&&controller?.let{!TogetherFollowerPlayback.owns(it)}==true
     val dismissMiniPlayer:()->Boolean={
         val p=controller
         if(p!=null&&p.isConnected&&p.currentMediaItem?.mediaId==nowId&&!p.isPlaying&&
@@ -384,7 +384,8 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
     CompositionLocalProvider(LocalNeroPremiumOffer provides openPremiumOffer,LocalNeroSavedIndex provides savedIndex,LocalNeroNowPlaying provides NeroNowPlaying(nowId,playing,buffering,playbackError!=null,open={playerAlbum=null;playerArtist=null;fullPlayer=true})) {
     Scaffold(containerColor = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize().safeDrawingPadding(), bottomBar = {
         if (playerAlbum==null && playerArtist==null && !fullPlayer && !showEq && !showLyrics && !showQueue) Column {
-            if (nowId.isNotEmpty()&&!miniPlayerDismissed) Row(Modifier.fillMaxWidth().background(SurfaceDark).neroMiniPlayerGesture(nowId,miniCanDismiss,onDismiss=dismissMiniPlayer,onOpen=openMiniPlayer).clickable(onClick=openMiniPlayer).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            NeroAnimatedMiniPlayer(mediaId=nowId,visible=nowId.isNotEmpty()&&!miniPlayerDismissed,canDismiss=miniCanDismiss,onDismiss=dismissMiniPlayer,onOpen=openMiniPlayer){
+            Row(Modifier.fillMaxWidth().background(SurfaceDark).clickable(onClick=openMiniPlayer).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 val cover=nowOpenRef?.coverUrl
                 if(cover!=null)NeroArtwork(model=cover,contentDescription="Capa atual",modifier=Modifier.size(48.dp),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
                 else LocalArtwork(tracks.firstOrNull{it.id.toString()==nowId},Modifier.size(48.dp))
@@ -397,6 +398,7 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
                 }
                 IconButton(onClick = { controller?.let(::toggleNeroPlayback) }) { Icon(if (playRequested) Icons.Default.Pause else Icons.Default.PlayArrow, if(playRequested)"Pausar" else "Reproduzir", tint = Green) }
                 IconButton(enabled=nextAvailable,onClick = { controller?.let{if(it.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)&&it.hasNextMediaItem())it.seekToNextMediaItem()} }) { Icon(Icons.Default.SkipNext, "Próxima") }
+            }
             }
             NavigationBar(containerColor = MaterialTheme.colorScheme.background) {
                 NavigationBarItem(colors = NavigationBarItemDefaults.colors(selectedIconColor = Green, selectedTextColor = Green, indicatorColor = MaterialTheme.colorScheme.primaryContainer, unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant, unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant), selected = !showAccount&&tab == 3, onClick = { showAccount=false;tab = 3 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Início") })
