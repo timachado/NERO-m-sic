@@ -225,6 +225,7 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
         }
     }
     var nowId by remember { mutableStateOf("") }
+    var miniPlayerDismissed by remember { mutableStateOf(false) }
     var videoMode by remember{mutableStateOf(false)}
     var videoQuality by remember{mutableIntStateOf(0)}
     var nowOrigin by remember{mutableStateOf<PlaybackOrigin?>(null)}
@@ -246,7 +247,7 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
     DisposableEffect(controller,foreground) {
         val p=controller
         if(p==null){
-            nowId="";nowOpenRef=null;nowOrigin=null;title="";artist="";playing=false;playRequested=false;buffering=false;pos=0L;duration=0L;videoMode=false;playbackError=null
+            miniPlayerDismissed=false;nowId="";nowOpenRef=null;nowOrigin=null;title="";artist="";playing=false;playRequested=false;buffering=false;pos=0L;duration=0L;videoMode=false;playbackError=null
             onDispose{}
         }else if(!foreground||!p.isConnected){
             onDispose{}
@@ -254,7 +255,9 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
             fun refresh(){
                 if(!p.isConnected)return
                 val currentItem=p.currentMediaItem
-                nowId = currentItem?.mediaId.orEmpty()
+                val nextId=currentItem?.mediaId.orEmpty()
+                if(nextId!=nowId||p.isPlaying||neroPlayRequested(p.playWhenReady,p.playbackState))miniPlayerDismissed=false
+                nowId = nextId
                 nowOrigin=currentItem?.playbackOrigin()
                 videoMode=currentItem?.isNeroVideo()==true
                 videoQuality=currentItem?.videoQuality()?:0
@@ -302,6 +305,7 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
     LaunchedEffect(Unit){NeroTrackDurations.initialize(context);offlineManager.reload()}
     LaunchedEffect(nowId,duration){if(duration>0)NeroTrackDurations.record(nowId,duration/1000L)}
     var fullPlayer by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(fullPlayer){if(fullPlayer)miniPlayerDismissed=false}
     var showAccount by remember { mutableStateOf(false) }
     var showEq by remember { mutableStateOf(false) }
     var showLyrics by remember { mutableStateOf(false) }
@@ -367,10 +371,20 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
     val currentLocal=tracks.firstOrNull{it.id.toString()==nowId}
     val savedDestinations=savedIndex.destinations(nowOpenRef,currentLocal?.id)
     val openPremiumOffer:()->Unit={playerAlbum=null;playerArtist=null;fullPlayer=false;showAccount=false;showEq=false;showLyrics=false;showQueue=false;if(tab!=5){premiumReturnTab=tab;tab=5}}
+    val miniCanDismiss=nowId.isNotEmpty()&&!playing&&!playRequested&&!buffering
+    val dismissMiniPlayer:()->Boolean={
+        val p=controller
+        if(p!=null&&p.isConnected&&p.currentMediaItem?.mediaId==nowId&&!p.isPlaying&&
+            !neroPlayRequested(p.playWhenReady,p.playbackState)&&p.playbackState!=Player.STATE_BUFFERING&&
+            !TogetherFollowerPlayback.owns(p)){
+            miniPlayerDismissed=true;true
+        }else false
+    }
+    val openMiniPlayer:()->Unit={showAccount=false;fullPlayer=true}
     CompositionLocalProvider(LocalNeroPremiumOffer provides openPremiumOffer,LocalNeroSavedIndex provides savedIndex,LocalNeroNowPlaying provides NeroNowPlaying(nowId,playing,buffering,playbackError!=null,open={playerAlbum=null;playerArtist=null;fullPlayer=true})) {
     Scaffold(containerColor = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize().safeDrawingPadding(), bottomBar = {
         if (playerAlbum==null && playerArtist==null && !fullPlayer && !showEq && !showLyrics && !showQueue) Column {
-            if (nowId.isNotEmpty()) Row(Modifier.fillMaxWidth().background(SurfaceDark).clickable { showAccount=false;fullPlayer = true }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (nowId.isNotEmpty()&&!miniPlayerDismissed) Row(Modifier.fillMaxWidth().background(SurfaceDark).neroMiniPlayerGesture(nowId,miniCanDismiss,onDismiss=dismissMiniPlayer,onOpen=openMiniPlayer).clickable(onClick=openMiniPlayer).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 val cover=nowOpenRef?.coverUrl
                 if(cover!=null)NeroArtwork(model=cover,contentDescription="Capa atual",modifier=Modifier.size(48.dp),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
                 else LocalArtwork(tracks.firstOrNull{it.id.toString()==nowId},Modifier.size(48.dp))
