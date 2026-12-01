@@ -23,6 +23,8 @@ import androidx.lifecycle.LifecycleOwner
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 @Composable
 internal fun NeroIdentifyEntry(onOpen:()->Unit){
@@ -46,6 +48,7 @@ internal fun NeroIdentifyScreen(onBack:()->Unit,onSearch:(String)->Unit){
     val lifecycle=(context as? LifecycleOwner)?.lifecycle
     var foreground by remember(lifecycle){mutableStateOf(lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED)==true)}
     val scope=rememberCoroutineScope()
+    val openSearch=rememberUpdatedState(onSearch)
     var job by remember(uid){mutableStateOf<Job?>(null)}
     var busy by remember(uid){mutableStateOf(false)}
     var message by remember(uid){mutableStateOf<String?>(null)}
@@ -62,6 +65,7 @@ internal fun NeroIdentifyScreen(onBack:()->Unit,onSearch:(String)->Unit){
         busy=true;match=null;message="Ouvindo a música ao seu redor…"
         job=scope.launch{
             var audio:ByteArray?=null
+            var recognized:NeroIdentifyResult.Match?=null
             try{
                 audio=NeroIdentifySample.record(context)
                 message="Procurando a música…"
@@ -69,7 +73,9 @@ internal fun NeroIdentifyScreen(onBack:()->Unit,onSearch:(String)->Unit){
                     is NeroIdentifyResult.Match->{
                         if(NeroSupabase.identityReady.value&&NeroSupabase.activeUid.value==owner){
                             match=result.value;message=null
-                            history=NeroIdentifyHistory.add(context,owner,result.value)
+                            recognized=result
+                            // Opt-in history remains local; storage failure must not block the search.
+                            history=runCatching{NeroIdentifyHistory.add(context,owner,result.value)}.getOrDefault(history)
                         }
                     }
                     NeroIdentifyResult.NoMatch->message="Não encontrei uma correspondência. Tente outro trecho."
@@ -80,6 +86,12 @@ internal fun NeroIdentifyScreen(onBack:()->Unit,onSearch:(String)->Unit){
             }catch(e:CancellationException){throw e}
             catch(_:Exception){message="Não foi possível identificar a música. Tente novamente."}
             finally{audio?.fill(0);busy=false}
+            currentCoroutineContext().ensureActive()
+            recognized?.let{result->
+                neroIdentifyAutoSearchQuery(result,owner,NeroSupabase.activeUid.value,NeroSupabase.identityReady.value,foreground)?.let{query->
+                    openSearch.value(query)
+                }
+            }
         }
     }
     val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted->
@@ -178,7 +190,7 @@ internal fun NeroIdentifyScreen(onBack:()->Unit,onSearch:(String)->Unit){
         Text("Que música é essa?",style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
         if(!NeroIdentifyClient.enabled)Text("Reconhecimento em preparação. O microfone não será ativado nesta versão.")
         else if(uid==null||!ready)Text("Entre na sua conta NERO para identificar músicas.")
-        else Text("Identifique músicas do rádio ou do ambiente. Free: até 3 · Premium: até 10 identificações cumulativas, conforme disponibilidade.")
+        else Text("Identifique músicas do rádio ou do ambiente e encontre automaticamente a faixa no NERO. Free: até 3 · Premium: até 10 identificações cumulativas, conforme disponibilidade.")
         if(busy){CircularProgressIndicator();OutlinedButton(onClick={job?.cancel();message=null}){Text("Cancelar")}}
         else Button(enabled=NeroIdentifyClient.enabled&&foreground&&ready&&uid!=null,onClick={consent=true},modifier=Modifier.fillMaxWidth()){Text("Identificar música")}
         if(historyOwner!=null&&!busy)TextButton(onClick={historyOpen=true}){Text(if(historyEnabled)"Histórico · "+history.size+" músicas" else "Ativar histórico de identificações")}

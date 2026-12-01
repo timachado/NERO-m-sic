@@ -25,6 +25,12 @@ internal sealed interface NeroIdentifyResult{
     data object Limit:NeroIdentifyResult
     data object Unavailable:NeroIdentifyResult
 }
+// Only a successful match from the still-active account may trigger navigation.
+internal fun neroIdentifyAutoSearchQuery(result:NeroIdentifyResult,owner:String,activeOwner:String?,ready:Boolean,foreground:Boolean):String? =
+    if(ready&&foreground&&owner==activeOwner&&result is NeroIdentifyResult.Match)
+        result.value.query.takeIf{result.value.title.isNotBlank()&&result.value.artist.isNotBlank()&&it.isNotBlank()}
+    else null
+
 internal object NeroIdentifyClient{
     // The token is sent only to the existing configured NERO project.
     val enabled:Boolean get()=BuildConfig.NERO_IDENTIFY_ENABLED&&BuildConfig.SUPABASE_URL.isNotBlank()&&BuildConfig.SUPABASE_KEY.isNotBlank()
