@@ -19,9 +19,9 @@ class NeroGenreDiscoveryTest{
     }
     @Test fun expandedGenresShareDiscoveryAndReleaseOptions(){
         assertEquals(listOf("Sertanejo","Funk","Pagode","Gospel","Forró","Piseiro","Arrocha","Trap","Hip-hop","Pop","Samba","MPB"),neroGenreLabels.take(12))
-        assertEquals(45,neroGenres.size)
-        assertEquals(45,neroGenreLabels.size)
-        assertEquals(46,neroReleaseGenreOptions.size)
+        assertEquals(46,neroGenres.size)
+        assertEquals(46,neroGenreLabels.size)
+        assertEquals(47,neroReleaseGenreOptions.size)
         assertEquals(neroGenreLabels.size,neroGenreLabels.distinct().size)
         assertTrue(neroGenreLabels.all{genreForQuery(it)!=null})
         assertEquals("Funk",genreForQuery("funk carioca novidades")?.label)
@@ -55,6 +55,23 @@ class NeroGenreDiscoveryTest{
         val hit=NativeMusicHit("abcdefghijk","Essência","GROOVE SMG",100)
         val unrelated=NativeMusicHit("abcdefghijl","Louvor","Kiara Iasmine",100)
         assertEquals(listOf(hit),genreTracks(groove,listOf(unrelated,hit,hit)))
+    }
+    @Test fun grooveWorshipIsAdjacentAndSeparatelyCurated(){
+        assertEquals(listOf("Groove SMG","Groove Worship"),neroFeaturedGenreLabels.takeLast(2))
+        val worship=requireNotNull(genreForQuery("Groove Worship"))
+        assertEquals(worship,genreForQuery("grooveworship"))
+        assertEquals(worship,djGenre("quero groove worship"))
+        assertTrue(("Groove Worship" to "groove worship") in neroReleaseGenreOptions)
+        assertTrue(worship.matchesArtist("Groove Worship - Topic"))
+        assertTrue(worship.matchesArtist("Black Music Gospel BR, FLOW RECORDS & Groove Worship"))
+        assertTrue(worship.matchesArtist("Groove Worship, Black Music Gospel BR, FLOW RECORDS, Lab do Groove"))
+        assertFalse(worship.matchesArtist("Black Music Gospel BR"))
+        assertFalse(worship.matchesArtist("Groove SMG"))
+        assertFalse(worship.matchesArtist("Groove Worship Brasil"))
+        assertFalse(requireNotNull(genreForQuery("Groove SMG")).matchesArtist("Groove Worship"))
+        val good=NativeMusicHit("abcdefghijk","Aleluia","Groove Worship, Black Music Gospel BR",100)
+        val unrelated=NativeMusicHit("abcdefghijl","Outra música","Groove SMG",100)
+        assertEquals(listOf(good),genreTracks(worship,listOf(unrelated,good,good)))
     }
     @Test fun selectionPreservesOnlyCuratedArtists(){
         val genre=requireNotNull(genreForQuery("Pagode"))
