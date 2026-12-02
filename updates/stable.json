@@ -2,10 +2,10 @@
   "applicationId": "br.com.timachado.neromusic",
   "channel": "stable",
   "published": true,
-  "versionCode": 250,
-  "versionName": "1.4.9",
-  "downloadUrl": "https://github.com/timachado/NERO-m-sic/releases/download/v1.4.9/NERO-Music.apk",
-  "sha256": "b35bbdf319f1e0eb2545f94e00b14439b6b10973c8b828c5dd643562f650d563",
-  "publishedAt": "2026-12-01T12:14:23Z",
-  "releaseNotes": "• Miniplayer com arraste acompanhando o dedo, fechamento animado quando pausado e retorno suave ao soltar antes do limite. Arraste para cima abre o player completo.\n• NERO Identify: pesquisa automática pelo título e artista após reconhecimento, sem reprodução automática.\n• Groove SMG substitui a categoria Gospel AI, com seleção dedicada ao projeto musical. Gospel tradicional preservado.\n• Limites do Identify mantidos: Free até 3 e Premium até 10 identificações cumulativas por conta, sujeitos à disponibilidade e ao teto global.\n• Smart Lyrics, NERO Intelligence e demais recursos preservados.\n"
+  "versionCode": 251,
+  "versionName": "1.4.10",
+  "downloadUrl": "https://github.com/timachado/NERO-m-sic/releases/download/v1.4.10/NERO-Music.apk",
+  "sha256": "c6a94b703e782b7c27302b992e2824be16764375a7809ca1aabfddb260981791",
+  "publishedAt": "2026-12-02T17:31:07Z",
+  "releaseNotes": "• Nova categoria Groove Worship ao lado de Groove SMG, com repertório próprio e colaborações creditadas.\n• Explore 46 categorias, com integração à busca, aos álbuns e ao NERO DJ.\n• Miniplayer com animação de arraste, NERO Identify com pesquisa automática, Smart Lyrics e NERO Intelligence preservados.\n• NERO Identify: limites cumulativos de até 3 no Free e 10 no Premium, sujeitos à disponibilidade do serviço e ao teto global.\n"
 }
