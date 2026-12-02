@@ -44,6 +44,7 @@ internal fun NeroTogetherLive(room:TogetherRoom,uid:String,player:Player){
     fun load(hit:NativeMusicHit,position:Long){
         require(player.isCommandAvailable(Player.COMMAND_CHANGE_MEDIA_ITEMS)&&player.isCommandAvailable(Player.COMMAND_PLAY_PAUSE)&&player.isCommandAvailable(Player.COMMAND_PREPARE))
         val item=hit.queueItem()
+        neroResetTempoPitch(player)
         owned=item.mediaId
         player.setMediaItem(item,position)
         player.prepare()
@@ -60,6 +61,7 @@ internal fun NeroTogetherLive(room:TogetherRoom,uid:String,player:Player){
                         try{rpc("stop")}catch(e:CancellationException){throw e}catch(_:Exception){}
                         break
                     }
+                    neroResetTempoPitch(player)
                     rpc("publish",video,player.currentPosition.coerceAtLeast(0),player.isPlaying)
                     notice="Transmitindo estado da reprodução aos participantes."
                 }else{

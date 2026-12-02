@@ -70,6 +70,8 @@ internal fun ImmersivePlayer(
     var remaining by remember(deadline){mutableLongStateOf((deadline?.minus(SystemClock.elapsedRealtime())?:0L).coerceAtLeast(0))}
     var showTimer by remember{mutableStateOf(false)}
     var showMore by remember{mutableStateOf(false)}
+    var showTempoPitch by remember(mediaId,videoMode){mutableStateOf(false)}
+    if(showTempoPitch&&videoPlayer!=null&&!videoMode)NeroTempoPitchDialog(videoPlayer,mediaId,onClose={showTempoPitch=false})
     val castContext=androidx.compose.ui.platform.LocalContext.current
     val tvVolumeState by NeroWvcVolume.state.collectAsState()
     LaunchedEffect(playing){if(BuildConfig.NERO_TV_EXPERIMENT&&playing)NeroWvcVolume.clear()}
@@ -182,6 +184,7 @@ internal fun ImmersivePlayer(
                         if(NativeMusicCatalog.enabled)DropdownMenuItem(text={Text(if(autoplay)"Autoplay online: ligado" else "Autoplay online: desligado")},onClick={showMore=false;onToggleAutoplay()})
                         DropdownMenuItem(text={Text("NERO Studio · Trocar tema")},enabled=preferenceReady&&preferenceUid!=null,onClick={showMore=false;showStudio=true})
                         if(BuildConfig.FULL_FEATURES)DropdownMenuItem(text={Text("Equalizador")},onClick={showMore=false;onEqualizer()})
+                        DropdownMenuItem(text={Column{Text("Tempo e tonalidade");Text("Ajustar velocidade e tom da música",style=MaterialTheme.typography.bodySmall)}},enabled=ready&&!videoMode&&mediaId.isNotBlank()&&videoPlayer!=null,onClick={showMore=false;showTempoPitch=true},leadingIcon={Icon(Icons.Default.Tune,null)})
                         DropdownMenuItem(text={Text("Dispositivos")},onClick={showMore=false;showDevices=true},leadingIcon={Icon(Icons.Default.Devices,null)})
                         DropdownMenuItem(text={Text("Fila de reprodução")},enabled=ready,onClick={showMore=false;onQueue()})
                         DropdownMenuItem(text={Text("Temporizador")},enabled=ready,onClick={showMore=false;showTimer=true})

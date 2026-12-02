@@ -12,11 +12,13 @@ internal object TogetherFollowerPlayback {
     fun attach(p:Player){player=p;owner=null;room=null;itemId=null}
     fun detach(){player=null;owner=null;room=null;itemId=null}
     fun owns(p:Player):Boolean=player===p&&itemId!=null&&p.currentMediaItem?.mediaId==itemId
+    fun ownsCurrentMedia(mediaId:String):Boolean=player?.let{owns(it)&&it.currentMediaItem?.mediaId==mediaId}==true
     fun apply(uid:String,roomId:String,hit:NativeMusicHit,target:Long,playing:Boolean):Boolean {
         if(!NeroSupabase.identityReady.value||NeroSupabase.activeUid.value!=uid||togetherCode(roomId)==null||target !in 0..86400000L)return false
         val p=player?:return false
         if(owner==uid&&room==roomId&&itemId!=null&&!owns(p))return false
         val item=hit.queueItem()
+        neroResetTempoPitch(p)
         if(!owns(p)||owner!=uid||room!=roomId||itemId!=item.mediaId){
             p.pause()
             owner=uid;room=roomId;itemId=item.mediaId

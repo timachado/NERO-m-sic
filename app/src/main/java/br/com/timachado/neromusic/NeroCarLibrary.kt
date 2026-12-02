@@ -41,6 +41,9 @@ internal class NeroCarLibrary(private val context:Context,private val scope:Coro
             .build()
     }
     override fun onPlayerCommandRequest(session:MediaSession,controller:MediaSession.ControllerInfo,playerCommand:Int):Int{
+        if(playerCommand==androidx.media3.common.Player.COMMAND_SET_SPEED_AND_PITCH&&
+            (TogetherFollowerPlayback.owns(session.player)||session.player.currentMediaItem?.isNeroVideo()==true))
+            return SessionError.ERROR_PERMISSION_DENIED
         if(!trusted(controller)||!neroPlaybackCommandAllowed(NeroPlaybackAccess.allowed(),playerCommand))
             return SessionError.ERROR_PERMISSION_DENIED
         return androidx.media3.session.SessionResult.RESULT_SUCCESS

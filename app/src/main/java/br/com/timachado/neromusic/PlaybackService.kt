@@ -75,6 +75,11 @@ class PlaybackService : MediaLibraryService() {
             repeatMode=Player.REPEAT_MODE_OFF
         }
         TogetherFollowerPlayback.attach(player)
+        player.addListener(object:Player.Listener{
+            override fun onMediaItemTransition(mediaItem:androidx.media3.common.MediaItem?,reason:Int){
+                if(reason!=Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT)neroResetTempoPitch(player)
+            }
+        })
         if(BuildConfig.FULL_FEATURES) {
             eq = SessionEqualizer(applicationContext)
             player.addListener(object : Player.Listener {
