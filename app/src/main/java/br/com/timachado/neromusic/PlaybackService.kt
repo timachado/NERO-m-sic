@@ -210,6 +210,7 @@ class PlaybackService : MediaLibraryService() {
         })
         fun applyPlaybackPolicy(){
             if(!NeroPlaybackAccess.allowed()){
+                neroResetTempoPitch(player)
                 if(!player.shuffleModeEnabled)player.shuffleModeEnabled=true
                 if(player.repeatMode!=Player.REPEAT_MODE_OFF)player.repeatMode=Player.REPEAT_MODE_OFF
             }
@@ -243,6 +244,7 @@ class PlaybackService : MediaLibraryService() {
         player.addListener(object:Player.Listener{
             override fun onEvents(p:Player,events:Player.Events){
                 if(!NeroPlaybackAccess.allowed()){
+                    neroResetTempoPitch(p)
                     if(!p.shuffleModeEnabled)p.shuffleModeEnabled=true
                     if(p.repeatMode!=Player.REPEAT_MODE_OFF)p.repeatMode=Player.REPEAT_MODE_OFF
                 }

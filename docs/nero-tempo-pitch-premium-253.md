@@ -1,0 +1,3 @@
+# Build 253 — Premium Tempo e tonalidade
+
+Owner corrected Build 252: tempo and pitch must be a Pro/Premium-only feature. Existing Premium NERO Music is the Pro tier; no new subscription or price. Free menu shows lock and existing premium offer; Premium opens controls. Verified entitlement checked on open/apply and MediaSession command enforcement, deny speed/pitch to Free; reset existing params when entitlement lost, preserve track transition and Together guards. Both plan cards disclose feature. No changes to purchases, backend, Identify quotas or existing approved capabilities. Unit tests expanded. Build 252 is not a commercial release; do not promote it. CI and Android tests pending for 253.

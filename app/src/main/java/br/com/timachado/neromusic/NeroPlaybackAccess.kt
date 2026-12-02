@@ -38,7 +38,7 @@ internal val restrictedPlaybackCommands=setOf(
     Player.COMMAND_SEEK_TO_DEFAULT_POSITION,Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM,
     Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,Player.COMMAND_SEEK_TO_PREVIOUS,
     Player.COMMAND_SEEK_TO_MEDIA_ITEM,Player.COMMAND_SEEK_BACK,Player.COMMAND_SEEK_FORWARD,
-    Player.COMMAND_SET_SHUFFLE_MODE,Player.COMMAND_SET_REPEAT_MODE
+    Player.COMMAND_SET_SHUFFLE_MODE,Player.COMMAND_SET_REPEAT_MODE,Player.COMMAND_SET_SPEED_AND_PITCH
 )
 internal fun neroPlaybackCommandAllowed(premium:Boolean,command:Int)=premium||command !in restrictedPlaybackCommands
 // Explicit selection wins; ExoPlayer shuffles the subsequent playback order in Free.

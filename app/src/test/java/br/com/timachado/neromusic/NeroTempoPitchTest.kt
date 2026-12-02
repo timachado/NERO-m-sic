@@ -25,10 +25,11 @@ class NeroTempoPitchTest {
         assertEquals(NeroTempoPitch(),NeroTempoPitch.from(PlaybackParameters.DEFAULT))
     }
     @Test fun blocksStaleTrackVideoAndTogether(){
-        assertTrue(neroCanAdjustTempoPitch(true,false,false,true))
-        assertFalse(neroCanAdjustTempoPitch(false,false,false,true))
-        assertFalse(neroCanAdjustTempoPitch(true,true,false,true))
-        assertFalse(neroCanAdjustTempoPitch(true,false,true,true))
-        assertFalse(neroCanAdjustTempoPitch(true,false,false,false))
+        assertTrue(neroCanAdjustTempoPitch(true,false,false,true,true))
+        assertFalse(neroCanAdjustTempoPitch(true,false,false,true,false))
+        assertFalse(neroCanAdjustTempoPitch(false,false,false,true,true))
+        assertFalse(neroCanAdjustTempoPitch(true,true,false,true,true))
+        assertFalse(neroCanAdjustTempoPitch(true,false,true,true,true))
+        assertFalse(neroCanAdjustTempoPitch(true,false,false,false,true))
     }
 }

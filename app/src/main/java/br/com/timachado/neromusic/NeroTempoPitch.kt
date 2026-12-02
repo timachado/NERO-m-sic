@@ -28,8 +28,8 @@ internal data class NeroTempoPitch(val speedSteps:Int=10,val semitones:Int=0){
             (12*ln(p.pitch.toDouble())/ln(2.0)).roundToInt().coerceIn(-12,12))
     }
 }
-internal fun neroCanAdjustTempoPitch(itemMatches:Boolean,video:Boolean,together:Boolean,commandAvailable:Boolean)=
-    itemMatches&&!video&&!together&&commandAvailable
+internal fun neroCanAdjustTempoPitch(itemMatches:Boolean,video:Boolean,together:Boolean,commandAvailable:Boolean,premium:Boolean)=
+    premium&&itemMatches&&!video&&!together&&commandAvailable
 internal fun neroResetTempoPitch(player:Player){
     if(player.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)&&player.playbackParameters!=PlaybackParameters.DEFAULT)
         player.setPlaybackParameters(PlaybackParameters.DEFAULT)
@@ -56,7 +56,7 @@ internal fun NeroTempoPitchDialog(player:Player,mediaId:String,onClose:()->Unit)
         mediaId.isNotBlank()&&player.currentMediaItem?.mediaId==mediaId,
         player.currentMediaItem?.isNeroVideo()==true,
         TogetherFollowerPlayback.ownsCurrentMedia(mediaId),
-        player.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH))
+        player.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH),NeroPlaybackAccess.allowed())
     var enabled by remember(player,mediaId){mutableStateOf(available())}
     var draft by remember(player,mediaId){mutableStateOf(NeroTempoPitch.from(player.playbackParameters))}
     var error by remember(player,mediaId){mutableStateOf<String?>(null)}

@@ -103,6 +103,10 @@ internal fun PlansScreen(onBack:()->Unit,modifier:Modifier=Modifier,canPlayToget
                 Icon(Icons.Default.Lock,null,tint=premiumCyan,modifier=Modifier.size(20.dp))
                 Text("Downloads offline · exclusivo Premium",fontSize=14.sp,color=Color.LightGray)
             }
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                Icon(Icons.Default.Lock,null,tint=premiumCyan,modifier=Modifier.size(20.dp))
+                Text("Tempo e tonalidade · exclusivo Premium",fontSize=14.sp,color=Color.LightGray)
+            }
             Text("Ouça em modo aleatório e avance para a próxima faixa. Voltar e arrastar a barra da música são recursos Premium.",fontSize=12.sp,color=Color.LightGray)
         }
         Column(Modifier.fillMaxWidth().border(1.dp,premiumGreen,RoundedCornerShape(16.dp)).background(panel,RoundedCornerShape(16.dp)).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -130,6 +134,7 @@ internal fun PlansScreen(onBack:()->Unit,modifier:Modifier=Modifier,canPlayToget
                 Icon(if(premium)Icons.Default.CheckCircle else Icons.Default.WorkspacePremium,null,tint=premiumGreen,modifier=Modifier.size(20.dp))
             }
             listOf("Tudo do Free","Reprodução na ordem escolhida","Voltar, repetir e ajustar posição","Controle da fila","NERO DJ · mixes personalizados","NERO Studio · temas exclusivos","Personalização avançada do player","NERO Replay 365","NERO Smart Library","Backup e exportação avançada","Smart Mix e Daily Mix avançados").forEach { PlanFeature(it,premium) }
+            PlanFeature("Tempo e tonalidade · velocidade e semitons",premium)
             PlanFeature("NERO Together · criar salas e sincronizar músicas",premium)
             PlanFeature("NERO Identify · até 10 identificações",premium&&NeroIdentifyClient.enabled)
             Text("Cotas cumulativas por conta, sem renovação automática, sujeitas à disponibilidade do serviço e ao limite global.",fontSize=12.sp,color=Color.LightGray)

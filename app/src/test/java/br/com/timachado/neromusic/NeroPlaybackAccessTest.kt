@@ -12,6 +12,8 @@ class NeroPlaybackAccessTest{
         assertTrue(neroPlaybackCommandAllowed(false,Player.COMMAND_SEEK_TO_NEXT))
         assertFalse(neroPlaybackCommandAllowed(false,Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM))
         assertFalse(neroPlaybackCommandAllowed(false,Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM))
+        assertFalse(neroPlaybackCommandAllowed(false,Player.COMMAND_SET_SPEED_AND_PITCH))
+        assertTrue(neroPlaybackCommandAllowed(true,Player.COMMAND_SET_SPEED_AND_PITCH))
         assertTrue(neroPlaybackCommandAllowed(false,Player.COMMAND_PLAY_PAUSE))
         assertTrue(neroPlaybackCommandAllowed(false,Player.COMMAND_SET_MEDIA_ITEM))
     }
