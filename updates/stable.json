@@ -2,10 +2,10 @@
   "applicationId": "br.com.timachado.neromusic",
   "channel": "stable",
   "published": true,
-  "versionCode": 251,
-  "versionName": "1.4.10",
-  "downloadUrl": "https://github.com/timachado/NERO-m-sic/releases/download/v1.4.10/NERO-Music.apk",
-  "sha256": "c6a94b703e782b7c27302b992e2824be16764375a7809ca1aabfddb260981791",
-  "publishedAt": "2026-12-02T17:31:07Z",
-  "releaseNotes": "• Nova categoria Groove Worship ao lado de Groove SMG, com repertório próprio e colaborações creditadas.\n• Explore 46 categorias, com integração à busca, aos álbuns e ao NERO DJ.\n• Miniplayer com animação de arraste, NERO Identify com pesquisa automática, Smart Lyrics e NERO Intelligence preservados.\n• NERO Identify: limites cumulativos de até 3 no Free e 10 no Premium, sujeitos à disponibilidade do serviço e ao teto global.\n"
+  "versionCode": 253,
+  "versionName": "1.4.12",
+  "downloadUrl": "https://github.com/timachado/NERO-m-sic/releases/download/v1.4.12/NERO-Music.apk",
+  "sha256": "e9e747d9c79d6b1d431f4eae4f10763c18de1d2025596a46f27f64376768d1c5",
+  "publishedAt": "2026-12-02T18:20:08Z",
+  "releaseNotes": "• Novo recurso Premium: Tempo e tonalidade no menu do player. Ajuste independente de velocidade (0,5× a 2,0×) e tom (−12 a +12 semitons), com opção de restaurar o padrão.\n• Controle de acesso Premium verificado e comparativo dos planos atualizado. O áudio original é restaurado ao trocar de faixa ou perder acesso Premium. Ajustes protegidos durante sincronização do NERO Together.\n• Groove SMG, Groove Worship, miniplayer animado, NERO Identify com busca automática, Smart Lyrics e NERO Intelligence preservados.\n"
 }
