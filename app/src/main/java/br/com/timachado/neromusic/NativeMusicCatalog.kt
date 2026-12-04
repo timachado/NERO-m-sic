@@ -42,6 +42,14 @@ internal object NativeMusicCatalog{
             uri.scheme=="https"&&uri.userInfo==null&&(uri.host=="i.ytimg.com"||uri.host?.endsWith(".googleusercontent.com")==true||uri.host?.endsWith(".ggpht.com")==true)
         }.maxByOrNull{it.width.coerceAtLeast(0).toLong()*it.height.coerceAtLeast(0)}?.url
 
+    suspend fun sharedTrackQuery(id:String):String = withContext(Dispatchers.IO){
+        lock.withLock{
+            require(Regex("[A-Za-z0-9_-]{11}").matches(id))
+            initialize()
+            val info=StreamInfo.getInfo(ServiceList.YouTube,"https://www.youtube.com/watch?v="+id)
+            listOf(info.name.take(65),info.uploaderName.orEmpty().removeSuffix(" - Topic").take(34)).filter{it.isNotBlank()}.joinToString(" ").take(100)
+        }
+    }
     suspend fun search(query:String):List<NativeMusicHit> = withContext(Dispatchers.IO){
         lock.withLock{
             initialize()

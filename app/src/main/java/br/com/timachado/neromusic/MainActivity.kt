@@ -72,24 +72,47 @@ class MainActivity : ComponentActivity() {
         return runCatching{enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16,9)).build())}.getOrDefault(false)
     }
     private var incomingShare by mutableStateOf<String?>(null)
+    private var incomingExternal by mutableStateOf<String?>(null)
     private var shareRevision by mutableIntStateOf(0)
     private fun acceptShare(intent:Intent?){
-        val link=intent?.dataString ?: return
-        if(intent.action==Intent.ACTION_VIEW&&ShareLinks.parse(link)!=null){incomingShare=link;shareRevision++}
+        if(intent==null)return
+        when(intent.action){
+            Intent.ACTION_VIEW->{
+                val link=intent.dataString?:return
+                if(ShareLinks.parse(link)!=null){incomingExternal=null;incomingShare=link;shareRevision++}
+            }
+            Intent.ACTION_SEND->{
+                if(intent.type !in setOf("text/plain","text/uri-list"))return
+                val text=runCatching{intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.take(4096)}.getOrNull().orEmpty()
+                val subject=runCatching{intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT)?.toString()?.take(512)}.getOrNull().orEmpty()
+                val payload=listOf(subject,text).filter{it.isNotBlank()}.distinct().joinToString("\n").take(4096)
+                if(payload.isBlank()){
+                    android.widget.Toast.makeText(this,"Compartilhe um título ou link de música.",android.widget.Toast.LENGTH_SHORT).show()
+                    return
+                }
+                val share=parseNeroIncomingShare(payload,ShareLinks::parse)
+                incomingShare=share.neroLink
+                incomingExternal=if(share.neroLink==null)payload else null
+                shareRevision++
+            }
+        }
     }
     override fun onNewIntent(intent:Intent){super.onNewIntent(intent);setIntent(intent);acceptShare(intent)}
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pipMode=isInPictureInPictureMode
-        if(savedInstanceState==null)acceptShare(intent) else savedInstanceState.getString("nero_pending_share")?.let{incomingShare=it}
+        if(savedInstanceState==null)acceptShare(intent) else {
+            incomingShare=savedInstanceState.getString("nero_pending_share")
+            incomingExternal=savedInstanceState.getString("nero_pending_external")
+        }
         setContent {
             val appearance=rememberNeroPlayerTheme()
             CompositionLocalProvider(LocalNeroTheme provides appearance){
-                MaterialTheme(colorScheme=appearance.scheme()){ NeroApp(incomingShare,shareRevision,onShareClosed={incomingShare=null},pipMode=pipMode,pipSupported=packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE),onPip={enterClipPip()}) }
+                MaterialTheme(colorScheme=appearance.scheme()){ NeroApp(incomingShare,shareRevision,onShareClosed={incomingShare=null},incomingExternal=incomingExternal,onExternalClosed={incomingExternal=null},pipMode=pipMode,pipSupported=packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE),onPip={enterClipPip()}) }
             }
         }
     }
-    override fun onSaveInstanceState(outState:Bundle){super.onSaveInstanceState(outState);outState.putString("nero_pending_share",incomingShare)}
+    override fun onSaveInstanceState(outState:Bundle){super.onSaveInstanceState(outState);outState.putString("nero_pending_share",incomingShare);outState.putString("nero_pending_external",incomingExternal)}
 }
 private fun timestamp(ms: Long): String {
     val s = ms.coerceAtLeast(0) / 1000
@@ -97,7 +120,7 @@ private fun timestamp(ms: Long): String {
 }
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Unit,pipMode:Boolean,pipSupported:Boolean,onPip:()->Boolean) {
+private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Unit,incomingExternal:String?,onExternalClosed:()->Unit,pipMode:Boolean,pipSupported:Boolean,onPip:()->Boolean) {
     val context = LocalContext.current
     val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
     var granted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED) }
@@ -295,6 +318,7 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
     var searchSeed by remember { mutableStateOf("") }
     var searchAutoFocus by remember { mutableStateOf(false) }
     var searchOpenAudio by remember { mutableStateOf(false) }
+    var externalSearchRevision by remember { mutableIntStateOf(0) }
 
     var libraryPage by remember { mutableIntStateOf(8) }
     var librarySelection by remember { mutableStateOf<String?>(null) }
@@ -342,6 +366,16 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
     }
     addLocal?.let { SaveLocalTrackDialog(it,onClose={addLocal=null}) }
     addOnline?.let { key(accountUid,accountReady){SaveOnlineDialog(listOf(it),onClose={addOnline=null})} }
+    incomingExternal?.let{payload->
+        key(shareRevision,payload){
+            NeroReceiveExternalDialog(payload,onClose=onExternalClosed,onSearch={term->
+                fullPlayer=false;showAccount=false;showEq=false;showLyrics=false;showQueue=false
+                playerArtist=null;playerAlbum=null;addLocal=null;addOnline=null
+                searchSeed=term;searchOpenAudio=false;searchAutoFocus=false;externalSearchRevision++;tab=1
+                onExternalClosed()
+            })
+        }
+    }
     incomingShare?.let{link->
         key(shareRevision,link,accountUid,accountReady){
             ReceiveShareDialog(initialLink=link,onClose=onShareClosed,onImport={incoming->
@@ -556,11 +590,11 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
                         if(queue.isNotEmpty()) { p.shuffleModeEnabled=true; p.setMediaItems(queue.map{it.mediaItem()}.withOrigin(origin),queue.indices.random(),0L);p.prepare();p.play() }
                     } })
             } else if(tab == 1) {
-                NeroSearch(tracks=tracks,canPlay=controller!=null,onEnqueue={item,next->android.widget.Toast.makeText(context,enqueueNeroItem(controller,item,next),android.widget.Toast.LENGTH_SHORT).show()},offlineState=offlineState,onNativeSave={hit->if(!NeroPlaybackAccess.allowed())openPremiumOffer()else if(!nativeOfflineAuthorized(hit))android.widget.Toast.makeText(context,"Esta música está disponível para ouvir online.",android.widget.Toast.LENGTH_SHORT).show()else radioScope.launch{offlineManager.saveNative(hit)}},onOfflineOpen={tab=4},onOfflineSave={t->if(!NeroPlaybackAccess.allowed())openPremiumOffer()else radioScope.launch{offlineManager.save(t)}},initialQuery=searchSeed,initialOpenAudio=searchOpenAudio,autoFocus=searchAutoFocus,onExit={searchOpenAudio=false;tab=3},onlineFavoriteIds=onlineFavorites.getOrDefault(emptyList()).map{it.id}.toSet(),onFavorite={toggleOnline(it)},currentId=nowId,currentTitle=title,currentArtist=artist,currentCover=nowOpenRef?.coverUrl,currentPlaying=playing,currentVideo=videoMode,onCurrentToggle={controller?.let{p->if(p.playWhenReady)p.pause()else p.play()}},onOpenPlayer={fullPlayer=true},onNativeQueue={queue,index->controller?.let{p->
+                key(externalSearchRevision){NeroSearch(tracks=tracks,canPlay=controller!=null,onEnqueue={item,next->android.widget.Toast.makeText(context,enqueueNeroItem(controller,item,next),android.widget.Toast.LENGTH_SHORT).show()},offlineState=offlineState,onNativeSave={hit->if(!NeroPlaybackAccess.allowed())openPremiumOffer()else if(!nativeOfflineAuthorized(hit))android.widget.Toast.makeText(context,"Esta música está disponível para ouvir online.",android.widget.Toast.LENGTH_SHORT).show()else radioScope.launch{offlineManager.saveNative(hit)}},onOfflineOpen={tab=4},onOfflineSave={t->if(!NeroPlaybackAccess.allowed())openPremiumOffer()else radioScope.launch{offlineManager.save(t)}},initialQuery=searchSeed,initialOpenAudio=searchOpenAudio,autoFocus=searchAutoFocus,onExit={searchOpenAudio=false;tab=3},onlineFavoriteIds=onlineFavorites.getOrDefault(emptyList()).map{it.id}.toSet(),onFavorite={toggleOnline(it)},currentId=nowId,currentTitle=title,currentArtist=artist,currentCover=nowOpenRef?.coverUrl,currentPlaying=playing,currentVideo=videoMode,onCurrentToggle={controller?.let{p->if(p.playWhenReady)p.pause()else p.play()}},onOpenPlayer={fullPlayer=true},onNativeQueue={queue,index->controller?.let{p->
                     if(queue.isNotEmpty()){p.shuffleModeEnabled=false;p.repeatMode=Player.REPEAT_MODE_OFF;p.setMediaItems(queue,index,0L);p.prepare();p.play()}
                 }},
                     onPlay={track->controller?.let{p->p.setMediaItem(track.mediaItem());p.prepare();p.play()}},
-                    onOpenPlay={item->controller?.let{p->p.setMediaItem(item);p.prepare();p.play()}})
+                    onOpenPlay={item->controller?.let{p->p.setMediaItem(item);p.prepare();p.play()}})}
             } else if(tab==2){
                 BackHandler{tab=0;libraryPage=8;librarySelection=null}
                 FavoritesScreen(offlineState=offlineState,onNativeSave={hit->if(!NeroPlaybackAccess.allowed())openPremiumOffer()else if(!nativeOfflineAuthorized(hit))android.widget.Toast.makeText(context,"Esta música está disponível para ouvir online.",android.widget.Toast.LENGTH_SHORT).show()else radioScope.launch{offlineManager.saveNative(hit)}},onOpenSave={track->if(!NeroPlaybackAccess.allowed())openPremiumOffer()else radioScope.launch{offlineManager.save(track)}},onOfflineOpen={tab=4},localTracks=filtered,online=onlineFavorites.getOrDefault(emptyList()),readError=onlineFavorites.isFailure,canPlay=controller!=null,
