@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -157,7 +158,18 @@ internal fun PersonalLibraryScreen(historyMode:Boolean, tracks:List<Track>, gran
             }
         }){Text("Limpar")}},dismissButton={TextButton(onClick={clearConfirm=false}){Text("Cancelar")}})
 
-    LazyColumn(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=12.dp)) {
+    val reorderKeys=if(!historyMode&&!adding)selected?.ids?.filter{it in trackMap}?.map{it.toString()}.orEmpty() else emptyList()
+    val reorderState=remember(selectedId){NeroReorderState()}
+    val reorderList=rememberLazyListState()
+    val move:(String,String)->Unit={from,to->
+        val current=mixes(context);val live=current.firstOrNull{it.id==selectedId}
+        val a=from.toLongOrNull();val b=to.toLongOrNull()
+        if(live!=null&&live==selected&&a!=null&&b!=null){
+            val next=neroMoveOrder(live.ids,a,b)
+            if(next!=live.ids)persist(current.map{if(it.id==live.id)live.copy(ids=next)else it})
+        }
+    }
+    LazyColumn(Modifier.fillMaxWidth().neroReorderGesture(reorderList,reorderState,reorderKeys,!historyMode&&!adding,move),state=reorderList,verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=12.dp)) {
         if(historyMode) {
             item {
                 Row(verticalAlignment=Alignment.CenterVertically) {
@@ -224,6 +236,7 @@ internal fun PersonalLibraryScreen(historyMode:Boolean, tracks:List<Track>, gran
                     OutlinedButton(onClick={adding=!adding;query=""},enabled=granted,modifier=Modifier.weight(1f)){Text(if(adding)"Concluir" else "Adicionar")}
                 }
                 OutlinedButton(enabled=canPlay&&queue.isNotEmpty(),onClick={onShuffle(queue,PlaybackOrigin("local_playlist",selected.name,selected.id))},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Shuffle,null);Spacer(Modifier.width(8.dp));Text("Reprodução aleatória")}
+                if(!adding)NeroReorderHint(queue.size,reorderState)
                 if(adding) OutlinedTextField(query,{query=it},modifier=Modifier.fillMaxWidth(),singleLine=true,placeholder={Text("Filtrar músicas")})
                 else if(queue.size<selected.ids.size) Text("Algumas faixas não estão acessíveis.",color=Color.LightGray,fontSize=12.sp)
             }
@@ -235,8 +248,8 @@ internal fun PersonalLibraryScreen(historyMode:Boolean, tracks:List<Track>, gran
                 }
             } else {
                 if(queue.isEmpty()) item { Text("Adicione músicas para começar.",color=Color.LightGray) }
-                items(queue,key={it.id}) { t ->
-                    Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface,RoundedCornerShape(12.dp)).neroTrackTap(t.id.toString(),canPlay,t.title){onPlay(queue,queue.indexOf(t),PlaybackOrigin("local_playlist",selected.name,selected.id))}.padding(8.dp),verticalAlignment=Alignment.CenterVertically) {
+                items(queue,key={it.id.toString()}) { t ->
+                    Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface,RoundedCornerShape(12.dp)).neroReorderRow(reorderState,t.id.toString(),reorderKeys,true,move).neroTrackTap(t.id.toString(),canPlay,t.title){onPlay(queue,queue.indexOf(t),PlaybackOrigin("local_playlist",selected.name,selected.id))}.padding(8.dp),verticalAlignment=Alignment.CenterVertically) {
                         LocalArtwork(t,Modifier.size(44.dp))
                         NowTrackAction(t.id.toString(),canPlay){onPlay(queue,queue.indexOf(t),PlaybackOrigin("local_playlist",selected.name,selected.id))}
                         Column(Modifier.weight(1f)) {

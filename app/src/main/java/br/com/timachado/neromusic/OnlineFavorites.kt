@@ -6,6 +6,7 @@ import android.util.AtomicFile
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -51,7 +52,7 @@ private data class FavoriteRow(val id:String,val title:String,val artist:String,
 internal fun FavoritesScreen(localTracks:List<Track>,online:List<OnlineRef>,readError:Boolean,canPlay:Boolean,onLocalRemove:(Track)->Unit,onOnlineRemove:(OnlineRef)->Unit,onSearch:(String)->Unit,onQueue:(List<MediaItem>,Int)->Unit,offlineState:OfflineState=OfflineState(),onNativeSave:(NativeMusicHit)->Unit={},onOpenSave:(OpenTrack)->Unit={},onOfflineOpen:()->Unit={}){
     val context=LocalContext.current
     val saved=offlineState.saved
-    val rows=remember(localTracks,online,saved){
+    val baseRows=remember(localTracks,online,saved){
         online.map{ref->
             val open=ref.openAudio?.takeIf{allowed(it)&&ref.id=="commons:"+it.id}
             val item=if(open!=null){
@@ -61,19 +62,28 @@ internal fun FavoritesScreen(localTracks:List<Track>,online:List<OnlineRef>,read
             FavoriteRow(ref.id,ref.title,ref.artist,ref.coverUrl,null,ref,item)
         }+localTracks.map{track->FavoriteRow(track.id.toString(),track.title,track.artist,null,track,null,track.mediaItem())}
     }
+    val manual=rememberNeroManualOrder("favorites")
+    val identityReady by NeroSupabase.identityReady.collectAsState()
+    val keys=manual.ids(baseRows.map{it.id})
+    val rowMap=baseRows.associateBy{it.id}
+    val rows=keys.mapNotNull{rowMap[it]}
+    val drag=rememberNeroReorderState()
+    val listState=rememberLazyListState()
+    val move:(String,String)->Unit={from,to->if(!readError&&identityReady)manual.move(baseRows.map{it.id},from,to)}
     val playable=remember(rows){rows.filter{it.item!=null}}
     val queue=remember(playable){playable.mapNotNull{it.item}}
-    LazyColumn(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=16.dp)){
+    LazyColumn(Modifier.fillMaxSize().neroReorderGesture(listState,drag,keys,identityReady&&!readError,move),state=listState,verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=16.dp)){
         item{
             Text("Favoritos",fontSize=25.sp,fontWeight=FontWeight.Bold)
             Text("${rows.size} músicas · NERO Music",color=Color.LightGray,fontSize=13.sp)
+            NeroReorderHint(rows.size,drag)
             if(readError)Text("Não foi possível ler os favoritos online.",color=MaterialTheme.colorScheme.error)
             Button(enabled=canPlay&&queue.isNotEmpty(),onClick={onQueue(queue,0)},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.PlayArrow,null);Text("Reproduzir favoritos")}
             if(rows.isEmpty())Text("Toque no coração de uma música para salvá-la aqui.",color=Color.LightGray)
         }
         items(rows,key={it.id}){row->
             val index=playable.indexOfFirst{it.id==row.id}
-            Row(Modifier.fillMaxWidth().neroTrackTap(queue.getOrNull(index)?.mediaId,canPlay||index<0,row.title){if(index>=0)onQueue(queue,index)else onSearch(row.title+" "+row.artist)},verticalAlignment=Alignment.CenterVertically){
+            Row(Modifier.fillMaxWidth().neroReorderRow(drag,row.id,keys,identityReady&&!readError,move).neroTrackTap(queue.getOrNull(index)?.mediaId,canPlay||index<0,row.title){if(index>=0)onQueue(queue,index)else onSearch(row.title+" "+row.artist)},verticalAlignment=Alignment.CenterVertically){
                 if(row.local!=null)LocalArtwork(row.local,Modifier.size(52.dp))
                 else Box(Modifier.size(52.dp),contentAlignment=Alignment.Center){
                     Icon(Icons.Default.MusicNote,null,tint=MaterialTheme.colorScheme.secondary )

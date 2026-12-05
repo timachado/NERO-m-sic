@@ -20,6 +20,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -208,8 +209,14 @@ internal fun OnlineListsScreen(tracks:List<Track>,canPlay:Boolean,onPlay:(List<M
     val queue=remember(available,active){available.map{it.second}.withOrigin(active?.let{PlaybackOrigin("playlist",it.name,it.id)})}
     val byId=remember(available){available.toMap()}
     BackHandler(active!=null){selected=null}
+    val reorderKeys=active?.songs?.map{it.id}.orEmpty()
+    val reorderState=remember(active?.id,uid){NeroReorderState()}
+    val reorderList=rememberLazyListState()
+    var moving by remember(uid,active?.id){mutableStateOf(false)}
     fun moveSong(id:String,delta:Int){
         val list=active?:return
+        if(moving||!ready||!NeroSupabase.identityReady.value||NeroSupabase.activeUid.value!=uid)return
+        moving=true
         val owner=uid;scope.launch{try{
             val current=scopedOnlineLists(context,owner)
             val live=current.firstOrNull{it.id==list.id}?:return@launch
@@ -219,7 +226,11 @@ internal fun OnlineListsScreen(tracks:List<Track>,canPlay:Boolean,onPlay:(List<M
             val songs=live.songs.toMutableList();songs.add(to,songs.removeAt(from))
             val updated=current.map{if(it.id==live.id)it.copy(songs=songs)else it}
             saveScopedOnlineLists(context,owner,current,updated);lists=Result.success(updated);notice=null
-        }catch(e:CancellationException){throw e}catch(_:Exception){notice="Não foi possível reorganizar a playlist."}}
+        }catch(e:CancellationException){throw e}catch(_:Exception){notice="Não foi possível reorganizar a playlist."}finally{moving=false}}
+    }
+    val move:(String,String)->Unit={from,to->
+        val first=reorderKeys.indexOf(from);val last=reorderKeys.indexOf(to)
+        if(first>=0&&last>=0)moveSong(from,last-first)
     }
     val pending=remove
     if(pending!=null&&active!=null)AlertDialog(onDismissRequest={remove=null},title={Text("Retirar referência?")},text={Text(pending.title+" será retirada desta playlist.")},
@@ -229,11 +240,11 @@ internal fun OnlineListsScreen(tracks:List<Track>,canPlay:Boolean,onPlay:(List<M
             }catch(e:CancellationException){throw e}catch(_:Exception){notice="Não foi possível atualizar a playlist."}
             remove=null}
         }){Text("Retirar")}},dismissButton={TextButton(onClick={remove=null}){Text("Cancelar")}})
-    LazyColumn(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=12.dp)){
+    LazyColumn(Modifier.fillMaxWidth().neroReorderGesture(reorderList,reorderState,reorderKeys,ready&&!moving,move),state=reorderList,verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=12.dp)){
         item{
             if(active!=null)IconButton(onClick={selected=null}){Icon(Icons.Default.ArrowBack,"Voltar")}
             Text(active?.name?:"Playlists online",fontSize=23.sp,fontWeight=FontWeight.Bold)
-            if(active!=null)Text(onlinePlaylistSummary(active.songs,durations),fontSize=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            if(active!=null){Text(onlinePlaylistSummary(active.songs,durations),fontSize=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant);NeroReorderHint(active.songs.size,reorderState)}
             if(active==null){TextButton(onClick={create=true}){Icon(Icons.Default.Add,null);Text("Criar playlist")};OutlinedButton(enabled=ready&&!importingShared,onClick={importShared.launch(arrayOf("application/json","application/octet-stream","text/plain"))},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.FileOpen,null);Spacer(Modifier.width(8.dp));Text(if(importingShared)"Importando…" else "Importar playlist NERO")}}
             if(active==null)NeroSmartLibrary(uid,ready,lists.getOrDefault(emptyList())){next->lists=Result.success(next);notice="Coleções inteligentes salvas."}
             if(active!=null){
@@ -272,7 +283,7 @@ internal fun OnlineListsScreen(tracks:List<Track>,canPlay:Boolean,onPlay:(List<M
             }
         }else items(active.songs,key={it.id}){s->
             val position=available.indexOfFirst{it.first==s.id}
-            Row(Modifier.fillMaxWidth().neroTrackTap(queue.getOrNull(position)?.mediaId,canPlay||position<0,s.title){if(position>=0)onPlay(queue,position,false)else onSearch(s.title+" "+s.artist)},verticalAlignment=Alignment.CenterVertically){
+            Row(Modifier.fillMaxWidth().neroReorderRow(reorderState,s.id,reorderKeys,ready&&!moving,move).neroTrackTap(queue.getOrNull(position)?.mediaId,canPlay||position<0,s.title){if(position>=0)onPlay(queue,position,false)else onSearch(s.title+" "+s.artist)},verticalAlignment=Alignment.CenterVertically){
                 Box(Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant ),contentAlignment=Alignment.Center){
                     Icon(Icons.Default.MusicNote,null,tint=MaterialTheme.colorScheme.secondary )
                     s.coverUrl?.let{NeroArtwork(model=it,contentDescription="Capa de "+s.title,contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize())}

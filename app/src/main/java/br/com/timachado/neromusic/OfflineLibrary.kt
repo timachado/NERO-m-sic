@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -184,7 +185,17 @@ internal fun OfflineLibrary(state:OfflineState,canPlay:Boolean,onBrowse:()->Unit
         val term=filter.trim()
         state.nativeSaved.filter{term.isEmpty()||it.hit.title.contains(term,true)||it.hit.artist.contains(term,true)}
     }
-    val queue=remember(visible,nativeVisible){(visible.map{it.item(Uri.fromFile(audioFile(context,it)))}+nativeVisible.map{it.item(context)}).withOrigin(PlaybackOrigin("offline","Downloads",""))}
+    val manual=rememberNeroManualOrder("downloads")
+    val identityReady by NeroSupabase.identityReady.collectAsState()
+    val allKeys=state.nativeSaved.map{"youtube:"+it.hit.id}+rows.map{"commons:"+it.id}
+    val nativeMap=nativeVisible.associateBy{"youtube:"+it.hit.id}
+    val openMap=visible.associateBy{"commons:"+it.id}
+    val keys=manual.ids(allKeys).filter{it in nativeMap||it in openMap}
+    val queue=keys.mapNotNull{id->nativeMap[id]?.item(context)?:openMap[id]?.let{it.item(Uri.fromFile(audioFile(context,it)))}}.withOrigin(PlaybackOrigin("offline","Downloads",""))
+    val drag=rememberNeroReorderState()
+    val listState=rememberLazyListState()
+    val reorderEnabled=identityReady&&filter.isBlank()
+    val move:(String,String)->Unit={from,to->if(reorderEnabled)manual.move(allKeys,from,to)}
     val total=rows.size+state.nativeSaved.size
     val canRemove=state.active==null&&state.nativeActive==null&&state.batchTotal==0&&!state.removing
     var pendingRemoval by remember{mutableStateOf<Pair<String,String>?>(null)}
@@ -194,7 +205,7 @@ internal fun OfflineLibrary(state:OfflineState,canPlay:Boolean,onBrowse:()->Unit
             confirmButton={TextButton(enabled=canRemove,onClick={pendingRemoval=null;onRemove(entry.first)}){Text("Remover")}},
             dismissButton={TextButton(onClick={pendingRemoval=null}){Text("Cancelar")}})
     }
-    LazyColumn(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(10.dp),contentPadding=PaddingValues(bottom=16.dp)){
+    LazyColumn(Modifier.fillMaxSize().neroReorderGesture(listState,drag,keys,reorderEnabled,move),state=listState,verticalArrangement=Arrangement.spacedBy(10.dp),contentPadding=PaddingValues(bottom=16.dp)){
         item{
             Text("Downloads",fontSize=25.sp,fontWeight=FontWeight.Bold)
             if(!premium)PremiumOfflineCard()
@@ -214,6 +225,7 @@ internal fun OfflineLibrary(state:OfflineState,canPlay:Boolean,onBrowse:()->Unit
                 Switch(checked=state.economical,onCheckedChange=onQualityChange)
             }
             Text(total.toString()+" músicas disponíveis offline · "+String.format(java.util.Locale.forLanguageTag("pt-BR"),"%.1f MB",(rows.sumOf{it.size}+state.nativeSaved.sumOf{it.size})/1048576.0),color=Color.LightGray,fontSize=13.sp)
+            if(reorderEnabled)NeroReorderHint(total,drag)
             if(total>0){
                 OutlinedTextField(
                     value=filter,onValueChange={filter=it.take(100)},modifier=Modifier.fillMaxWidth(),
@@ -260,8 +272,11 @@ internal fun OfflineLibrary(state:OfflineState,canPlay:Boolean,onBrowse:()->Unit
                 }
             }else if(premium)TextButton(onClick=onBrowse){Text("Encontrar mais músicas")}
         }
-        items(nativeVisible,key={"native:"+it.hit.id}){entry->
-            Row(Modifier.fillMaxWidth().neroTrackTap("youtube:"+entry.hit.id,canPlay,entry.hit.title){onPlay(queue,visible.size+nativeVisible.indexOf(entry))},verticalAlignment=Alignment.CenterVertically){
+        items(keys,key={it}){id->
+            val entry=nativeMap[id]
+            val position=keys.indexOf(id)
+            if(entry!=null){
+            Row(Modifier.fillMaxWidth().neroReorderRow(drag,id,keys,reorderEnabled,move).neroTrackTap("youtube:"+entry.hit.id,canPlay,entry.hit.title){onPlay(queue,position)},verticalAlignment=Alignment.CenterVertically){
                 Icon(Icons.Default.CheckCircle,null,tint=MaterialTheme.colorScheme.primary ,modifier=Modifier.size(38.dp))
                 Column(Modifier.weight(1f).padding(horizontal=10.dp)){
                     Text(entry.hit.title,maxLines=2,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.Medium,color=nowTrackColor("youtube:"+entry.hit.id));NowTrackStatus("youtube:"+entry.hit.id)
@@ -269,11 +284,11 @@ internal fun OfflineLibrary(state:OfflineState,canPlay:Boolean,onBrowse:()->Unit
                     Text("Disponível offline · "+String.format(java.util.Locale.forLanguageTag("pt-BR"),"%.1f MB",entry.size/1048576.0),fontSize=11.sp,color=MaterialTheme.colorScheme.primary )
                 }
                 IconButton(enabled=canRemove,onClick={pendingRemoval=("youtube:"+entry.hit.id) to entry.hit.title}){Icon(Icons.Default.DeleteOutline,"Remover download")}
-                NowTrackAction("youtube:"+entry.hit.id,canPlay){onPlay(queue,visible.size+nativeVisible.indexOf(entry))}
+                NowTrackAction("youtube:"+entry.hit.id,canPlay){onPlay(queue,position)}
             }
-        }
-        items(visible,key={it.id}){track->
-            Row(Modifier.fillMaxWidth().neroTrackTap("commons:"+track.id,canPlay,track.title){onPlay(queue,visible.indexOf(track))},verticalAlignment=Alignment.CenterVertically){
+            }else{
+            val track=openMap[id]?:return@items
+            Row(Modifier.fillMaxWidth().neroReorderRow(drag,id,keys,reorderEnabled,move).neroTrackTap("commons:"+track.id,canPlay,track.title){onPlay(queue,position)},verticalAlignment=Alignment.CenterVertically){
                 Icon(Icons.Default.CheckCircle,null,tint=MaterialTheme.colorScheme.primary ,modifier=Modifier.size(38.dp))
                 Column(Modifier.weight(1f).padding(horizontal=10.dp)){
                     Text(track.title,maxLines=2,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.Medium,color=nowTrackColor("commons:"+track.id));NowTrackStatus("commons:"+track.id)
@@ -281,7 +296,8 @@ internal fun OfflineLibrary(state:OfflineState,canPlay:Boolean,onBrowse:()->Unit
                     Text("Disponível offline · "+track.license+" · "+String.format(java.util.Locale.forLanguageTag("pt-BR"),"%.1f MB",track.size/1048576.0),fontSize=11.sp,color=MaterialTheme.colorScheme.primary )
                 }
                 IconButton(enabled=canRemove,onClick={pendingRemoval=("commons:"+track.id) to track.title}){Icon(Icons.Default.DeleteOutline,"Remover download")}
-                NowTrackAction("commons:"+track.id,canPlay){onPlay(queue,visible.indexOf(track))}
+                NowTrackAction("commons:"+track.id,canPlay){onPlay(queue,position)}
+            }
             }
         }
     }
