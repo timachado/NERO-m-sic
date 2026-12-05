@@ -2,10 +2,10 @@
   "applicationId": "br.com.timachado.neromusic",
   "channel": "stable",
   "published": true,
-  "versionCode": 254,
-  "versionName": "1.4.13",
-  "downloadUrl": "https://github.com/timachado/NERO-m-sic/releases/download/v1.4.13/NERO-Music.apk",
-  "sha256": "d740b966fb1444a8081a9e8edb839f4ee68ad310d217ab0a4555b77c143ae84a",
-  "publishedAt": "2026-12-04T02:23:23Z",
-  "releaseNotes": "• Novo: abrir no NERO Music pelo menu nativo de compartilhamento do Android, para todos os usuários Free e Premium.\n• Receba links compatíveis de YouTube, YouTube Music e Spotify, confira ou edite o título e busque no catálogo sem reprodução automática. A identificação depende da disponibilidade dos provedores.\n• Compartilhamento próprio, Tempo e tonalidade exclusivo Premium, Groove SMG, Groove Worship, miniplayer animado, NERO Identify e Smart Lyrics preservados.\n"
+  "versionCode": 255,
+  "versionName": "1.4.14",
+  "downloadUrl": "https://github.com/timachado/NERO-m-sic/releases/download/v1.4.14/NERO-Music.apk",
+  "sha256": "f4e2b42986107951aa23327241bfe0b7950f481e20d892049d970c25f106ede9",
+  "publishedAt": "2026-12-05T03:17:17Z",
+  "releaseNotes": "• Novo: segure uma música e arraste para organizar favoritos, playlists online e locais e downloads. Disponível para Free e Premium, respeitando as permissões existentes.\n• Feedback visual e tátil, rolagem durante o arraste e confirmação da posição ao soltar. A ordem das playlists online usa a sincronização existente; favoritas e downloads salvam a ordem personalizada neste aparelho.\n• Compartilhamento nativo do Android, Tempo e tonalidade exclusivo Premium, Groove SMG, Groove Worship, miniplayer animado, NERO Identify e Smart Lyrics preservados.\n"
 }
