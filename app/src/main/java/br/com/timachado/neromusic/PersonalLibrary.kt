@@ -63,6 +63,7 @@ internal object NeroLocalRecent{
     fun enabled(context:Context,uid:String)=prefs(context).getBoolean(settingsKey(uid),true)
     fun setEnabled(context:Context,uid:String,value:Boolean){
         require(active(uid));prefs(context).edit().putBoolean(settingsKey(uid),value).apply()
+        if(!value)NeroTasteListening.clear(context,uid)
     }
     fun isHistoryKey(key:String?)=key==null||key=="history"||key.startsWith("recent:")
     @Synchronized fun read(context:Context,uid:String):List<Heard>{
@@ -84,6 +85,7 @@ internal object NeroLocalRecent{
     }
     @Synchronized fun clear(context:Context,uid:String){
         require(active(uid));prefs(context).edit().remove(key(uid)).apply()
+        NeroTasteListening.clear(context,uid)
     }
 }
 internal fun history(context:Context):List<Heard>{

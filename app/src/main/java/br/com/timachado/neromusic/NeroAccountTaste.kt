@@ -11,6 +11,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.media3.common.MediaItem
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -49,7 +52,7 @@ internal fun neroTasteSavedTrackIds(snapshot:CloudLibrarySnapshot?):List<String>
         }
     }
 }
-@Composable internal fun NeroAccountTasteHome(onSearch:(String)->Unit,onOpen:()->Unit){
+@Composable internal fun NeroAccountTasteHome(canPlay:Boolean,onQueue:(List<MediaItem>,Int)->Unit,onSearch:(String)->Unit,onOpen:()->Unit){
     val uid by NeroSupabase.activeUid.collectAsState()
     val ready by NeroSupabase.identityReady.collectAsState()
     if(!ready||uid==null)return
@@ -60,14 +63,18 @@ internal fun neroTasteSavedTrackIds(snapshot:CloudLibrarySnapshot?):List<String>
         val prefs=remember(owner){dnaPrefs(context,owner)}
         val revision by NeroAccountSync.changes.collectAsState()
         var privacyRevision by remember{mutableIntStateOf(0)}
+        val listeningRevision by NeroTasteListening.changes.collectAsState()
+        var automatic by remember(owner){mutableStateOf(prefs.getBoolean("home_recommendations",true))}
         DisposableEffect(owner){
             val personal=context.getSharedPreferences("nero_personal",0)
             val listener=SharedPreferences.OnSharedPreferenceChangeListener{_,name->
-                if(NeroLocalRecent.isHistoryKey(name)||name?.startsWith("recent_enabled:")==true||name=="include_history")privacyRevision++
+                if(NeroLocalRecent.isHistoryKey(name)||name?.startsWith("recent_enabled:")==true||name=="include_history"||name=="enabled")privacyRevision++
             }
             prefs.registerOnSharedPreferenceChangeListener(listener)
+            val replay=NeroReplay.prefs(context)
+            replay.registerOnSharedPreferenceChangeListener(listener)
             personal.registerOnSharedPreferenceChangeListener(listener)
-            onDispose{prefs.unregisterOnSharedPreferenceChangeListener(listener);personal.unregisterOnSharedPreferenceChangeListener(listener)}
+            onDispose{prefs.unregisterOnSharedPreferenceChangeListener(listener);personal.unregisterOnSharedPreferenceChangeListener(listener);replay.unregisterOnSharedPreferenceChangeListener(listener)}
         }
         val allowed=remember(owner,privacyRevision){prefs.getBoolean("include_history",false)&&NeroLocalRecent.enabled(context,owner)}
         val recent=remember(owner,revision,privacyRevision,allowed){
@@ -76,6 +83,14 @@ internal fun neroTasteSavedTrackIds(snapshot:CloudLibrarySnapshot?):List<String>
         val dna=remember(library,recent,allowed){
             musicalDna(library?.artists.orEmpty(),library?.favorites.orEmpty().map{it.artist},recent,allowed,neroTasteSavedArtists(library))
         }
+        val durationAllowed=remember(owner,privacyRevision,allowed){NeroTasteListening.allowed(context,owner)}
+        val heard by produceState(emptyList<ReplayTrack>(),owner,durationAllowed,listeningRevision){
+            value=if(durationAllowed)withContext(Dispatchers.IO){neroHomeListeningTracks(NeroTasteListening.read(context,owner),NeroReplay.today())}else emptyList()
+        }
+        val listening=if(durationAllowed)heard else emptyList()
+        val seeds=remember(listening,dna){neroHomeArtistSeeds(listening,dna)}
+        val hidden=rememberHiddenSongs()
+        val excluded=remember(library,recent,listening){(library?.favorites.orEmpty().map{it.id}+neroTasteSavedTrackIds(library)+listening.map{it.id}).mapNotNull(::recommendationId).toSet()}
         fun active()=NeroSupabase.identityReady.value&&NeroSupabase.activeUid.value==owner
         Card(Modifier.fillMaxWidth()){
             Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -98,6 +113,24 @@ internal fun neroTasteSavedTrackIds(snapshot:CloudLibrarySnapshot?):List<String>
                         }
                     }
                 }
+                Row(Modifier.fillMaxWidth(),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+                    Text("Usar histórico e tempo ouvido",modifier=Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
+                    Switch(checked=prefs.getBoolean("include_history",false),onCheckedChange={value->if(active()){
+                        prefs.edit().putBoolean("include_history",value).apply();if(!value)NeroTasteListening.clear(context,owner)
+                        privacyRevision++
+                    }})
+                }
+                if(!durationAllowed)Text("Permita o histórico para aprender com o tempo de escuta. O histórico ou Replay pausado também pausa essa medição.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                if(listening.isNotEmpty()){
+                    Text("Mais ouvidas neste aparelho · últimos 30 dias",fontWeight=FontWeight.Medium)
+                    val rows=listening.mapNotNull{musicHitFromRef(OnlineRef("youtube:"+it.id,it.title,it.artist))}.filter{it.id !in hidden}.take(10)
+                    if(rows.isNotEmpty())OnlineDiscoveryRow(rows,canPlay){queue,index->if(active())onQueue(queue,index)}
+                }
+                Row(Modifier.fillMaxWidth(),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+                    Text("Recomendações automáticas na tela inicial",modifier=Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
+                    Switch(checked=automatic,onCheckedChange={value->if(active()){prefs.edit().putBoolean("home_recommendations",value).apply();automatic=value}})
+                }
+                if(automatic&&NativeMusicCatalog.enabled)NeroHomeRecommendations(owner,seeds,excluded,hidden,durationAllowed,canPlay,onQueue)
                 OutlinedButton(onClick={if(active())onOpen()},modifier=Modifier.fillMaxWidth()){Text("Explorar meu DNA Musical")}
                 Text("Perfil vinculado à conta. Não acessamos sua caixa de e-mail.",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }

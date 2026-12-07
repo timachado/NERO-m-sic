@@ -75,6 +75,8 @@ internal class NeroReplaySampler(private val context:Context,private val player:
     private var id:String?=null
     private var accountOwner:String?=null
     private var accountGeneration:Long=0L
+    private var tasteOwner:String?=null
+    private var tasteGeneration:Long=0L
     private val prefs=NeroReplay.prefs(context)
     private val prefListener=android.content.SharedPreferences.OnSharedPreferenceChangeListener{_,key->if(key=="enabled"||key==null)reset()}
     private fun reset(){
@@ -82,6 +84,8 @@ internal class NeroReplaySampler(private val context:Context,private val player:
         id=player.currentMediaItem?.mediaId?.takeIf{player.isPlaying&&NeroReplay.enabled(context)}
         accountOwner=NeroReplayPremiumStore.recordingOwner(context)
         accountGeneration=NeroReplayPremiumStore.generation
+        tasteOwner=NeroTasteListening.recordingOwner(context)
+        tasteGeneration=NeroTasteListening.generation
     }
     private val listener=object:Player.Listener{
         override fun onEvents(player:Player,events:Player.Events){
@@ -108,6 +112,8 @@ internal class NeroReplaySampler(private val context:Context,private val player:
                     NeroReplay.add(context,previous,title,artist,now-since)
                     val owner=accountOwner
                     if(owner!=null&&accountGeneration==NeroReplayPremiumStore.generation)NeroReplayPremiumStore.add(context,owner,previous,title,artist,now-since)
+                    val taste=tasteOwner
+                    if(taste!=null&&tasteGeneration==NeroTasteListening.generation)NeroTasteListening.add(context,taste,previous,title,artist,now-since)
                 }
                 reset()
             }

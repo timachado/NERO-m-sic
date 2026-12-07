@@ -198,11 +198,12 @@ private fun NeroDnaPanel(uid:String?,favorites:List<OnlineRef>,onSearch:(String)
             Row(verticalAlignment=Alignment.CenterVertically){
                 Text("Usar histórico no DNA Musical",modifier=Modifier.weight(1f))
                 Switch(checked=includeHistory,onCheckedChange={value->
-                    if(NeroSupabase.identityReady.value&&NeroSupabase.activeUid.value==uid){prefs.edit().putBoolean("include_history",value).apply();includeHistory=value}
+                    if(NeroSupabase.identityReady.value&&NeroSupabase.activeUid.value==uid){prefs.edit().putBoolean("include_history",value).apply();includeHistory=value
+                        if(!value&&uid!=null)NeroTasteListening.clear(context,uid)}
                 })
             }
             if(includeHistory&&!historyAllowed)Text("Histórico pausado na conta. O DNA não usa esse sinal.",style=MaterialTheme.typography.bodySmall)
-            Text("O DNA usa sua biblioteca e preferências da conta, sem ler seu e-mail. É recalculado neste aparelho a partir dos dados disponíveis na sincronização. Esta escolha não ativa gravação nem sincronização e não altera as opções dos outros recursos.",style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
+            Text("O DNA usa sua biblioteca e preferências da conta, sem ler seu e-mail. É recalculado neste aparelho a partir dos dados disponíveis na sincronização. Ao permitir o histórico, o NERO também registra o tempo de escuta dos últimos 30 dias neste aparelho, para recomendar faixas. Desativar apaga esse registro de personalização; não altera a sincronização existente.",style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
         }
     }
 }
