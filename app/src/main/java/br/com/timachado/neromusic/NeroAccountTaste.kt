@@ -17,6 +17,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+internal enum class NeroHomeMode{LOADING,GUEST,ACCOUNT}
+internal fun neroHomeMode(ready:Boolean,uid:String?):NeroHomeMode=when{
+    !ready->NeroHomeMode.LOADING
+    uid==null->NeroHomeMode.GUEST
+    else->NeroHomeMode.ACCOUNT
+}
+
 // Only distinct saved recording references; repeated copies across playlists
 // are not additional signals. Albums contribute independently.
 internal fun neroTasteSavedArtists(snapshot:CloudLibrarySnapshot?):List<String>{
@@ -77,9 +84,10 @@ internal fun neroTasteSavedTrackIds(snapshot:CloudLibrarySnapshot?):List<String>
             onDispose{prefs.unregisterOnSharedPreferenceChangeListener(listener);personal.unregisterOnSharedPreferenceChangeListener(listener);replay.unregisterOnSharedPreferenceChangeListener(listener)}
         }
         val allowed=remember(owner,privacyRevision){prefs.getBoolean("include_history",false)&&NeroLocalRecent.enabled(context,owner)}
-        val recent=remember(owner,revision,privacyRevision,allowed){
-            if(allowed&&NeroSupabase.activeUid.value==owner&&NeroSupabase.identityReady.value)history(context).filter{recommendationId(it.id)!=null}.map{it.artist}else emptyList()
+        val recentRows=remember(owner,revision,privacyRevision,allowed){
+            if(allowed&&NeroSupabase.activeUid.value==owner&&NeroSupabase.identityReady.value)history(context).filter{recommendationId(it.id)!=null}else emptyList()
         }
+        val recent=remember(recentRows){recentRows.map{it.artist}}
         val dna=remember(library,recent,allowed){
             musicalDna(library?.artists.orEmpty(),library?.favorites.orEmpty().map{it.artist},recent,allowed,neroTasteSavedArtists(library))
         }
@@ -90,16 +98,16 @@ internal fun neroTasteSavedTrackIds(snapshot:CloudLibrarySnapshot?):List<String>
         val listening=if(durationAllowed)heard else emptyList()
         val seeds=remember(listening,dna){neroHomeArtistSeeds(listening,dna)}
         val hidden=rememberHiddenSongs()
-        val excluded=remember(library,recent,listening){(library?.favorites.orEmpty().map{it.id}+neroTasteSavedTrackIds(library)+listening.map{it.id}).mapNotNull(::recommendationId).toSet()}
+        val excluded=remember(library,recentRows,listening){(library?.favorites.orEmpty().map{it.id}+neroTasteSavedTrackIds(library)+recentRows.map{it.id}+listening.map{it.id}).mapNotNull(::recommendationId).toSet()}
         fun active()=NeroSupabase.identityReady.value&&NeroSupabase.activeUid.value==owner
         Card(Modifier.fillMaxWidth()){
             Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Text("NERO INTELLIGENCE · PARA VOCÊ",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.secondary,fontWeight=FontWeight.Bold)
                 Text("Seu gosto, sua música",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
-                if(dna.artists.isEmpty()){
+                if(seeds.isEmpty()){
                     Text("Curta músicas, siga artistas ou salve álbuns e playlists para personalizar esta área.",style=MaterialTheme.typography.bodySmall)
                 }else{
-                    Text("Inspirado na biblioteca da sua conta.",style=MaterialTheme.typography.bodySmall)
+                    Text("Inspirado na biblioteca e nas preferências da sua conta.",style=MaterialTheme.typography.bodySmall)
                     if(dna.styles.isNotEmpty()){
                         Text("Estilos que combinam com você",fontWeight=FontWeight.Medium)
                         LazyRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){
@@ -108,8 +116,8 @@ internal fun neroTasteSavedTrackIds(snapshot:CloudLibrarySnapshot?):List<String>
                     }
                     Text("Artistas em destaque",fontWeight=FontWeight.Medium)
                     LazyRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                        items(dna.artists.take(6),key={nativeArtistKey(it.name)}){artist->
-                            AssistChip(onClick={if(active())onSearch(artist.name)},label={Text(displayArtistName(artist.name),maxLines=1,overflow=TextOverflow.Ellipsis)})
+                        items(seeds,key={nativeArtistKey(it)}){artist->
+                            AssistChip(onClick={if(active())onSearch(artist)},label={Text(displayArtistName(artist),maxLines=1,overflow=TextOverflow.Ellipsis)})
                         }
                     }
                 }
@@ -130,7 +138,7 @@ internal fun neroTasteSavedTrackIds(snapshot:CloudLibrarySnapshot?):List<String>
                     Text("Recomendações automáticas na tela inicial",modifier=Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
                     Switch(checked=automatic,onCheckedChange={value->if(active()){prefs.edit().putBoolean("home_recommendations",value).apply();automatic=value}})
                 }
-                if(automatic&&NativeMusicCatalog.enabled)NeroHomeRecommendations(owner,seeds,excluded,hidden,durationAllowed,canPlay,onQueue)
+                if(automatic&&NativeMusicCatalog.enabled)NeroHomeRecommendations(owner,seeds,excluded,hidden,allowed,durationAllowed,canPlay,onQueue)
                 OutlinedButton(onClick={if(active())onOpen()},modifier=Modifier.fillMaxWidth()){Text("Explorar meu DNA Musical")}
                 Text("Perfil vinculado à conta. Não acessamos sua caixa de e-mail.",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }

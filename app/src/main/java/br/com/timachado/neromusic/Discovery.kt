@@ -170,6 +170,11 @@ internal fun openYouTubeMusic(context: Context, query: String): Boolean {
 @Composable
 internal fun DiscoveryScreen(offline: Boolean, canPlay: Boolean, searchOnly:Boolean = false, localTracks:List<Track> = emptyList(), favoriteIds:Set<String> = emptySet(), onlineFavorites:List<OnlineRef> = emptyList(), onRadio:(List<Track>)->Unit = {}, onSearch:(String)->Unit = {}, onSearchFocus:()->Unit={onSearch("")}, onNativeQueue:(List<MediaItem>,Int)->Unit={_,_->}, onPlay:(MediaItem)->Unit,livePlayer:androidx.media3.common.Player?=null) {
     val context = LocalContext.current
+    val homeUid by NeroSupabase.activeUid.collectAsState()
+    val homeIdentityReady by NeroSupabase.identityReady.collectAsState()
+    val homeMode=neroHomeMode(homeIdentityReady,homeUid)
+    var exploreGeneral by remember(homeUid,homeIdentityReady){mutableStateOf(false)}
+    val showGeneral=homeMode==NeroHomeMode.GUEST||(homeMode==NeroHomeMode.ACCOUNT&&exploreGeneral)
     var showIntelligence by remember { mutableStateOf(false) }
     var showIdentify by remember { mutableStateOf(false) }
     var showReleases by remember { mutableStateOf(false) }
@@ -227,7 +232,7 @@ internal fun DiscoveryScreen(offline: Boolean, canPlay: Boolean, searchOnly:Bool
 
     LazyColumn(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
-            Text(if(offline) "Downloads" else if(searchOnly) "Buscar músicas" else "Descubra novos sons",fontSize=25.sp,fontWeight=FontWeight.Bold)
+            Text(if(offline) "Downloads" else if(searchOnly) "Buscar músicas" else if(homeMode==NeroHomeMode.ACCOUNT) "Seu universo musical" else "Descubra novos sons",fontSize=25.sp,fontWeight=FontWeight.Bold)
             Text(if(offline) "Áudios autorizados salvos no NERO Music." else "Explore sua biblioteca e descubra músicas", color=Color.LightGray,fontSize=13.sp)
         }
         if(!offline) {
@@ -239,14 +244,21 @@ internal fun DiscoveryScreen(offline: Boolean, canPlay: Boolean, searchOnly:Bool
                 }
             }
             if (!searchOnly) item {
-                NeroAccountTasteHome(canPlay=canPlay,onQueue=onNativeQueue,onSearch=onSearch,onOpen={showIntelligence=true})
-                PremiumDiscovery(onSearch=onSearch)
+                when(homeMode){
+                    NeroHomeMode.ACCOUNT->key(homeUid){NeroAccountTasteHome(canPlay=canPlay,onQueue=onNativeQueue,onSearch=onSearch,onOpen={showIntelligence=true})}
+                    NeroHomeMode.LOADING->LinearProgressIndicator(Modifier.fillMaxWidth())
+                    NeroHomeMode.GUEST->Unit
+                }
+                if(homeMode==NeroHomeMode.ACCOUNT){
+                    OutlinedButton(onClick={exploreGeneral=!exploreGeneral},modifier=Modifier.fillMaxWidth()){Text(if(exploreGeneral)"Ocultar catálogo geral" else "Explorar catálogo geral")}
+                }
+                if(showGeneral)PremiumDiscovery(onSearch=onSearch)
                 NeroIntelligenceEntry(onOpen={showIntelligence=true})
                 NeroIdentifyEntry(onOpen={showIdentify=true})
                 NeroTogetherShelf(canPlay,onNativeQueue,livePlayer)
-                DigitalChartsShelf(onSearch=onSearch,canPlay=canPlay,onQueue=onNativeQueue)
+                if(showGeneral)DigitalChartsShelf(onSearch=onSearch,canPlay=canPlay,onQueue=onNativeQueue)
             }
-            if (NativeMusicCatalog.enabled && !searchOnly) item {
+            if (NativeMusicCatalog.enabled && !searchOnly && showGeneral) item {
                 Card(onClick={showDatedReleases=true},modifier=Modifier.fillMaxWidth()){
                     Row(Modifier.padding(14.dp),verticalAlignment=Alignment.CenterVertically){
                         Icon(Icons.Default.NewReleases,null,tint=MaterialTheme.colorScheme.secondary,modifier=Modifier.size(32.dp))

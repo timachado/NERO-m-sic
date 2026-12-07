@@ -17,7 +17,7 @@ internal fun neroHomeRecommendations(groups:List<List<NativeMusicHit>>,seeds:Lis
 // In-memory metadata cache only; owner and history permission form part of key.
 // No background work, mailbox access, account identifiers sent to providers, or new services.
 private object NeroHomeRecommendationCache{
-    data class Key(val uid:String,val seeds:List<String>,val history:Boolean)
+    data class Key(val uid:String,val seeds:List<String>,val history:Boolean,val duration:Boolean)
     data class Entry(val at:Long,val groups:List<List<NativeMusicHit>>)
     private val entries=LinkedHashMap<Key,Entry>(8,.75f,true)
     @Synchronized fun get(key:Key):Entry?=entries[key]?.takeIf{SystemClock.elapsedRealtime()-it.at in 0..21600000L}
@@ -26,9 +26,9 @@ private object NeroHomeRecommendationCache{
         while(entries.size>8)entries.remove(entries.keys.first())
     }
 }
-@Composable internal fun NeroHomeRecommendations(uid:String,seeds:List<String>,excluded:Set<String>,hidden:Set<String>,history:Boolean,canPlay:Boolean,onQueue:(List<MediaItem>,Int)->Unit){
+@Composable internal fun NeroHomeRecommendations(uid:String,seeds:List<String>,excluded:Set<String>,hidden:Set<String>,history:Boolean,duration:Boolean,canPlay:Boolean,onQueue:(List<MediaItem>,Int)->Unit){
     if(seeds.isEmpty())return
-    val cacheKey=remember(uid,seeds,history){NeroHomeRecommendationCache.Key(uid,seeds,history)}
+    val cacheKey=remember(uid,seeds,history,duration){NeroHomeRecommendationCache.Key(uid,seeds,history,duration)}
     // Key the entire state, so a changed account or disabled history cannot show stale results.
     key(cacheKey){
         var groups by remember{mutableStateOf(NeroHomeRecommendationCache.get(cacheKey)?.groups.orEmpty())}
