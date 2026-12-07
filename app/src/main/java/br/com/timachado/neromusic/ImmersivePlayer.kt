@@ -152,6 +152,7 @@ internal fun ImmersivePlayer(
     BoxWithConstraints(modifier.fillMaxSize().background(Color(appearance.background))){
         NeroAuroraBackdrop(if(appearance==NeroPlayerTheme.AURORA)tones else androidx.compose.ui.graphics.lerp(panel,aqua,.24f),playing&&!videoMode,Modifier.matchParentSize(),primary=neon,secondary=aqua)
         val compact=maxHeight<780.dp
+        val narrowControls=maxWidth<380.dp
         val coverSize=minOf(maxWidth-36.dp,480.dp).coerceAtLeast(1.dp)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=18.dp,vertical=6.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(if(compact)6.dp else 9.dp)){
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
@@ -249,8 +250,8 @@ internal fun ImmersivePlayer(
             }
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){
                 val skipShape=RoundedCornerShape(22.dp)
-                val skipSize=if(maxWidth<380.dp)48.dp else 54.dp
-                val playSize=if(maxWidth<380.dp)64.dp else 76.dp
+                val skipSize=if(narrowControls)48.dp else 54.dp
+                val playSize=if(narrowControls)64.dp else 76.dp
                 val relativeSeek=ready&&fullControls&&duration>0&&canNeroSeekTenSeconds(videoPlayer,mediaId)
                 IconButton(onClick=onPrevious,enabled=ready&&fullControls,
                     modifier=Modifier.size(skipSize).background(panel.copy(alpha=.85f),skipShape).border(1.dp,aqua.copy(alpha=.65f),skipShape)){
