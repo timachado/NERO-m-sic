@@ -10,3 +10,5 @@ A home seleciona três modos mutuamente exclusivos: identidade ainda não pronta
 
 ## Correção da validação 47855859169
 Assemble release concluiu com sucesso; lintRelease bloqueou a assinatura com dois erros, primeiro ProduceStateDoesNotAssignValue em NeroAccountTaste.kt. Substituídos os dois produtores Compose por estado lembrado e LaunchedEffect com atribuições explícitas, revalidação do proprietário e permissão, mantendo cancelamento e isolamento. Pipeline imprime erros do relatório lint em falha, sem ignorar validações. Nova compilação exigida; não publicar artefato anterior.
+
+Revalidação: push da correção confirmado no ref candidato, mas nenhuma execução associada ao SHA apareceu nas consultas de Actions. Reacionar pipeline candidato com registro desta verificação, mantendo o código corrigido e todas as validações.
