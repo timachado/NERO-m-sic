@@ -47,13 +47,14 @@ internal fun neroTasteSavedTrackIds(snapshot:CloudLibrarySnapshot?):List<String>
     return key(uid,activeUid,ready){
         if(uid==null||!ready||activeUid!=uid)null else {
             val owner=uid
-            val snapshot by produceState<CloudLibrarySnapshot?>(null,owner,revision){
+            var snapshot by remember(owner){mutableStateOf<CloudLibrarySnapshot?>(null)}
+            LaunchedEffect(owner,revision){
                 val result=withContext(Dispatchers.IO){
                     if(NeroSupabase.identityReady.value&&NeroSupabase.activeUid.value==owner)
                         runCatching{NeroAccountLibraryStore.read(context,owner)?.pending}.getOrNull()
                     else null
                 }
-                if(NeroSupabase.identityReady.value&&NeroSupabase.activeUid.value==owner)value=result
+                snapshot=if(NeroSupabase.identityReady.value&&NeroSupabase.activeUid.value==owner)result else null
             }
             snapshot
         }
@@ -92,8 +93,10 @@ internal fun neroTasteSavedTrackIds(snapshot:CloudLibrarySnapshot?):List<String>
             musicalDna(library?.artists.orEmpty(),library?.favorites.orEmpty().map{it.artist},recent,allowed,neroTasteSavedArtists(library))
         }
         val durationAllowed=remember(owner,privacyRevision,allowed){NeroTasteListening.allowed(context,owner)}
-        val heard by produceState(emptyList<ReplayTrack>(),owner,durationAllowed,listeningRevision){
-            value=if(durationAllowed)withContext(Dispatchers.IO){neroHomeListeningTracks(NeroTasteListening.read(context,owner),NeroReplay.today())}else emptyList()
+        var heard by remember(owner,durationAllowed){mutableStateOf(emptyList<ReplayTrack>())}
+        LaunchedEffect(owner,durationAllowed,listeningRevision){
+            val result=if(durationAllowed)withContext(Dispatchers.IO){neroHomeListeningTracks(NeroTasteListening.read(context,owner),NeroReplay.today())}else emptyList()
+            heard=if(NeroTasteListening.allowed(context,owner))result else emptyList()
         }
         val listening=if(durationAllowed)heard else emptyList()
         val seeds=remember(listening,dna){neroHomeArtistSeeds(listening,dna)}

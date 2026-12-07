@@ -115,6 +115,13 @@ jobs:
           else
             gradle :app:assembleRelease :app:lintRelease :app:testReleaseUnitTest --no-daemon
           fi
+      - name: Report lint errors on failed build
+        if: failure()
+        shell: bash
+        run: |
+          report=app/build/intermediates/lint_intermediate_text_report/release/lintReportRelease/lint-results-release.txt
+          if [[ -f "$report" ]]; then grep -A 4 'Error:' "$report" || true; fi
+
       - name: Sign and verify candidate
         env:
           NERO_STORE_B64: ${{ secrets.NERO_RELEASE_KEYSTORE_B64 }}
