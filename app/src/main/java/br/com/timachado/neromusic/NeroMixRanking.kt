@@ -1,7 +1,7 @@
 package br.com.timachado.neromusic
 
 // Personalization uses only the signals supplied by the active account/guest.
-internal fun rankNeroMixArtists(followed:List<String>,liked:List<String>,recent:List<String>,replay:List<String>,limit:Int=4):List<String>{
+internal fun rankNeroMixArtists(followed:List<String>,liked:List<String>,recent:List<String>,replay:List<String>,limit:Int=4,saved:List<String> = emptyList()):List<String>{
     data class Artist(val name:String,var score:Int=0)
     val scores=linkedMapOf<String,Artist>()
     fun add(name:String,weight:Int){
@@ -12,6 +12,7 @@ internal fun rankNeroMixArtists(followed:List<String>,liked:List<String>,recent:
     }
     followed.distinctBy(::nativeArtistKey).take(500).forEach{add(it,40)}
     liked.take(1000).groupBy(::nativeArtistKey).values.forEach{add(it.first(),minOf(it.size,5)*8)}
+    saved.take(1000).groupBy(::nativeArtistKey).values.forEach{add(it.first(),minOf(it.size,6)*4)}
     recent.take(100).forEachIndexed{i,name->add(name,if(i<10)5 else 1)}
     replay.take(10).forEachIndexed{i,name->add(name,20-i)}
     return scores.entries.sortedWith(compareByDescending<Map.Entry<String,Artist>>{it.value.score}.thenBy{it.key})

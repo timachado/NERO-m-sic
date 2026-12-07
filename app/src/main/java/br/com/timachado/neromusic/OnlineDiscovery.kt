@@ -77,12 +77,15 @@ private fun OnlineDiscoveryContent(favorites:List<OnlineRef>,canPlay:Boolean,onQ
         try{resetScopedHiddenSongs(context,owner)}catch(e:CancellationException){throw e}catch(_:Exception){if(NeroSupabase.activeUid.value==owner)notice="Não foi possível restaurar as recomendações."}
     }}){Text("Restaurar")}},dismissButton={TextButton(onClick={resetHidden=false}){Text("Cancelar")}})
     val followed=rememberFollowedArtists()
+    val accountLibrary=rememberNeroTasteLibrary(historyUid)
+    val savedArtists=remember(accountLibrary){neroTasteSavedArtists(accountLibrary)}
+    val accountLiked=if(historyUid==null)liked else accountLibrary?.favorites.orEmpty().mapNotNull(::musicHitFromRef)
     val scopedPlayed=if(historyReady&&historyUid==null)played else emptyList()
-    val artists=remember(heard,liked,scopedPlayed,followed){
-        rankNeroMixArtists(followed,liked.map{it.artist},heard.filter{recommendationId(it.id)!=null}.map{it.artist},replayArtists(scopedPlayed).map{it.first})
+    val artists=remember(heard,accountLiked,scopedPlayed,followed,savedArtists){
+        rankNeroMixArtists(followed,accountLiked.map{it.artist},heard.filter{recommendationId(it.id)!=null}.map{it.artist},replayArtists(scopedPlayed).map{it.first},saved=savedArtists)
     }
-    val excluded=remember(heard,liked,scopedPlayed){
-        (heard.map{it.id}+liked.map{it.id}+scopedPlayed.map{it.id}).mapNotNull(::recommendationId).toSet()
+    val excluded=remember(heard,accountLiked,scopedPlayed,accountLibrary){
+        (heard.map{it.id}+accountLiked.map{it.id}+scopedPlayed.map{it.id}+neroTasteSavedTrackIds(accountLibrary)).mapNotNull(::recommendationId).toSet()
     }
     val visibleMix=remember(mix,hidden,excluded){filterRecommendedSongs(mix,hidden).filterNot{it.id in excluded}.take(24)}
     val dailyVisible=remember(daily,artists,hidden,excluded){
@@ -99,7 +102,7 @@ private fun OnlineDiscoveryContent(favorites:List<OnlineRef>,canPlay:Boolean,onQ
         if(hidden.isNotEmpty())TextButton(onClick={resetHidden=true}){Text("Restaurar músicas ocultadas (${hidden.size})")}
         if(artists.isNotEmpty()){
             Text("Seu mix NERO",fontSize=21.sp,fontWeight=FontWeight.Bold)
-            Text(if(historyUid!=null)"Sugestões dos artistas seguidos, favoritos e músicas recentes da sua conta." else "Sugestões dos artistas seguidos, favoritos e histórico deste aparelho.",fontSize=12.sp,color=Color.LightGray)
+            Text(if(historyUid!=null)"Sugestões dos artistas seguidos, favoritos, playlists, álbuns e músicas recentes da sua conta." else "Sugestões dos artistas seguidos, favoritos e histórico deste aparelho.",fontSize=12.sp,color=Color.LightGray)
             Text("Inspirado em: "+artists.take(3).joinToString(" · "){displayArtistName(it)},fontSize=12.sp,color=MaterialTheme.colorScheme.primary)
             Text("Ao gerar, somente os nomes dos artistas são consultados na fonte musical.",fontSize=11.sp,color=Color.LightGray)
             val generateMixes:()->Unit={
@@ -171,13 +174,13 @@ private fun OnlineDiscoveryContent(favorites:List<OnlineRef>,canPlay:Boolean,onQ
                 OnlineDiscoveryRow(collection.tracks,canPlay,onQueue)
             }
             if(historyUid!=null){
-                val premiumSeeds=remember(followed,liked,heard){
-                    rankNeroMixArtists(followed,liked.map{it.artist},heard.filter{recommendationId(it.id)!=null}.map{it.artist},emptyList(),limit=12)
+                val premiumSeeds=remember(followed,accountLiked,heard,savedArtists){
+                    rankNeroMixArtists(followed,accountLiked.map{it.artist},heard.filter{recommendationId(it.id)!=null}.map{it.artist},emptyList(),limit=12,saved=savedArtists)
                 }
-                NeroSmartMixPremium(historyUid,premiumSeeds,followed+liked.map{it.artist}+heard.map{it.artist},excluded,hidden,canPlay,onQueue)
+                NeroSmartMixPremium(historyUid,premiumSeeds,followed+accountLiked.map{it.artist}+heard.map{it.artist}+savedArtists,excluded,hidden,canPlay,onQueue)
                 NeroDailyMixPremium(historyUid,premiumSeeds,dailyDay,excluded,hidden,canPlay,onQueue)
             }
-            NeroPersonalDiscovery(artists,followed+liked.map{it.artist}+heard.map{it.artist},visibleMix+dailyVisible.flatMap{it.tracks},hidden,historyUid,onSearch,onAlbum)
+            NeroPersonalDiscovery(artists,followed+accountLiked.map{it.artist}+heard.map{it.artist}+savedArtists,visibleMix+dailyVisible.flatMap{it.tracks},hidden,historyUid,onSearch,onAlbum)
         }else{
             Text("Seu mix NERO",fontSize=21.sp,fontWeight=FontWeight.Bold)
             Text("Curta músicas ou siga artistas para descobrir novas faixas do seu gosto.",fontSize=12.sp,color=Color.LightGray)

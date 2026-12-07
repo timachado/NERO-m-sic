@@ -53,6 +53,7 @@ internal fun intelligenceRank(groups:List<List<NativeMusicHit>>,dna:NeroMusicalD
             artist?.followed==true->"Você segue este artista"
             artist!=null&&artist.liked>0->"Você curtiu músicas deste artista"
             artist!=null&&artist.recent>0->"Você ouviu este artista recentemente"
+            artist!=null&&artist.saved>0->"Artista nas suas playlists ou álbuns salvos"
             unfamiliar&&genre!=null->"Outro artista da seleção de "+genre.label
             key in known->"Artista presente na sua biblioteca"
             else->return@mapNotNull null

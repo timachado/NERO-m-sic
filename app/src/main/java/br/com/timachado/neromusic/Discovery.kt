@@ -239,6 +239,7 @@ internal fun DiscoveryScreen(offline: Boolean, canPlay: Boolean, searchOnly:Bool
                 }
             }
             if (!searchOnly) item {
+                NeroAccountTasteHome(onSearch=onSearch,onOpen={showIntelligence=true})
                 PremiumDiscovery(onSearch=onSearch)
                 NeroIntelligenceEntry(onOpen={showIntelligence=true})
                 NeroIdentifyEntry(onOpen={showIdentify=true})

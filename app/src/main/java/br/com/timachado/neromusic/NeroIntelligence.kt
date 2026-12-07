@@ -28,18 +28,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.MediaItem
 
-internal data class NeroDnaArtist(val name:String,val followed:Boolean,val liked:Int,val recent:Int)
+internal data class NeroDnaArtist(val name:String,val followed:Boolean,val liked:Int,val recent:Int,val saved:Int=0)
 internal data class NeroMusicalDna(val artists:List<NeroDnaArtist>,val styles:List<String>)
 
 /** Explainable local profile. Never infer listening duration or demographic traits. */
-internal fun musicalDna(followed:List<String>,liked:List<String>,recent:List<String>,includeHistory:Boolean):NeroMusicalDna{
+internal fun musicalDna(followed:List<String>,liked:List<String>,recent:List<String>,includeHistory:Boolean,saved:List<String> = emptyList()):NeroMusicalDna{
     val history=if(includeHistory)recent.take(100)else emptyList()
     val follows=followed.map(::nativeArtistKey).toSet()
     val likes=liked.take(1000).groupingBy(::nativeArtistKey).eachCount()
     val heard=history.groupingBy(::nativeArtistKey).eachCount()
-    val artists=rankNeroMixArtists(followed,liked,history,emptyList(),limit=6).map{name->
+    val savedCounts=saved.take(1000).groupingBy(::nativeArtistKey).eachCount()
+    val artists=rankNeroMixArtists(followed,liked,history,emptyList(),limit=6,saved=saved).map{name->
         val key=nativeArtistKey(name)
-        NeroDnaArtist(name,key in follows,likes[key]?:0,heard[key]?:0)
+        NeroDnaArtist(name,key in follows,likes[key]?:0,heard[key]?:0,savedCounts[key]?:0)
     }
     val styles=neroGenres.mapNotNull{genre->
         val count=artists.count{genre.matchesArtist(it.name)}
@@ -47,7 +48,7 @@ internal fun musicalDna(followed:List<String>,liked:List<String>,recent:List<Str
     }.sortedByDescending{it.second}.take(4).map{it.first}
     return NeroMusicalDna(artists,styles)
 }
-private fun dnaPrefs(context:Context,uid:String?)=context.getSharedPreferences(
+internal fun dnaPrefs(context:Context,uid:String?)=context.getSharedPreferences(
     "nero_dna_"+(uid?.let{NeroAccountLibraryStore.fileName(it)}?:"guest"),Context.MODE_PRIVATE)
 
 @Composable
@@ -116,7 +117,11 @@ private fun NeroDnaPanel(uid:String?,favorites:List<OnlineRef>,onSearch:(String)
     val context=LocalContext.current
     val prefs=remember(uid){dnaPrefs(context,uid)}
     var includeHistory by remember(uid){mutableStateOf(prefs.getBoolean("include_history",false))}
-    val followed=rememberFollowedArtists()
+    val accountLibrary=rememberNeroTasteLibrary(uid)
+    val accountFavorites=if(uid==null)favorites else accountLibrary?.favorites.orEmpty()
+    val existingFollowed=rememberFollowedArtists()
+    val followed=if(uid==null)existingFollowed else accountLibrary?.artists.orEmpty()
+    val saved=remember(accountLibrary){neroTasteSavedArtists(accountLibrary)}
     val revision by NeroAccountSync.changes.collectAsState()
     var historyRevision by remember(uid){mutableIntStateOf(0)}
     DisposableEffect(uid){
@@ -132,11 +137,11 @@ private fun NeroDnaPanel(uid:String?,favorites:List<OnlineRef>,onSearch:(String)
         if(historyAllowed)history(context).filter{recommendationId(it.id)!=null}else emptyList()
     }
     val recent=remember(recentRows){recentRows.map{it.artist}}
-    val dna=remember(followed,favorites,recent,historyAllowed){
-        musicalDna(followed,favorites.map{it.artist},recent,historyAllowed)
+    val dna=remember(followed,accountFavorites,recent,historyAllowed,saved){
+        musicalDna(followed,accountFavorites.map{it.artist},recent,historyAllowed,saved)
     }
-    val known=remember(followed,favorites,recent){(followed+favorites.map{it.artist}+recent).map(::nativeArtistKey).toSet()}
-    val excluded=remember(favorites,recentRows){(favorites.map{it.id}+recentRows.map{it.id}).mapNotNull(::recommendationId).toSet()}
+    val known=remember(followed,accountFavorites,recent,saved){(followed+accountFavorites.map{it.artist}+recent+saved).map(::nativeArtistKey).toSet()}
+    val excluded=remember(accountFavorites,recentRows,accountLibrary){(accountFavorites.map{it.id}+recentRows.map{it.id}+neroTasteSavedTrackIds(accountLibrary)).mapNotNull(::recommendationId).toSet()}
     var mode by remember(uid){mutableStateOf(runCatching{NeroDiscoveryMode.valueOf(prefs.getString("discovery_mode","BALANCED")?:"BALANCED")}.getOrDefault(NeroDiscoveryMode.BALANCED))}
     val colors=MaterialTheme.colorScheme
     Column(verticalArrangement=Arrangement.spacedBy(16.dp)){
@@ -147,7 +152,8 @@ private fun NeroDnaPanel(uid:String?,favorites:List<OnlineRef>,onSearch:(String)
             Text("Seu gosto, seus artistas, sua maneira de descobrir música.",style=MaterialTheme.typography.bodyMedium,color=colors.onSurfaceVariant)
             DnaSignature(dna.artists.isNotEmpty())
             LazyRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                item{DnaSignal("Curtidas",favorites.size)}
+                item{DnaSignal("Curtidas",accountFavorites.size)}
+                if(uid!=null)item{DnaSignal("Salvos",saved.size)}
                 item{DnaSignal("Seguidos",followed.size)}
                 item{DnaSignal("Histórico",if(historyAllowed)recentRows.size else null)}
             }
@@ -159,7 +165,7 @@ private fun NeroDnaPanel(uid:String?,favorites:List<OnlineRef>,onSearch:(String)
                         Text((index+1).toString().padStart(2,'0'),color=colors.primary,style=MaterialTheme.typography.titleMedium)
                         Column(Modifier.weight(1f).padding(start=12.dp)){
                             Text(displayArtistName(artist.name),fontWeight=FontWeight.Medium,maxLines=2,overflow=TextOverflow.Ellipsis)
-                            val reason=listOfNotNull(if(artist.followed)"Seguido" else null,if(artist.liked>0)"${artist.liked} curtida(s)" else null,if(artist.recent>0)"${artist.recent} recente(s)" else null)
+                            val reason=listOfNotNull(if(artist.followed)"Seguido" else null,if(artist.liked>0)"${artist.liked} curtida(s)" else null,if(artist.recent>0)"${artist.recent} recente(s)" else null,if(artist.saved>0)"${artist.saved} sinal(is) salvos" else null)
                             Text(reason.joinToString(" · "),style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
                         }
                         IconButton(onClick={onSearch(artist.name)}){Icon(Icons.Default.Search,"Buscar artista")}
@@ -196,7 +202,7 @@ private fun NeroDnaPanel(uid:String?,favorites:List<OnlineRef>,onSearch:(String)
                 })
             }
             if(includeHistory&&!historyAllowed)Text("Histórico pausado na conta. O DNA não usa esse sinal.",style=MaterialTheme.typography.bodySmall)
-            Text("O DNA é calculado no aparelho, sem nova coleta ou envio de histórico. Esta escolha não ativa gravação nem sincronização e não altera as opções dos outros recursos.",style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
+            Text("O DNA usa sua biblioteca e preferências da conta, sem ler seu e-mail. É recalculado neste aparelho a partir dos dados disponíveis na sincronização. Esta escolha não ativa gravação nem sincronização e não altera as opções dos outros recursos.",style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
         }
     }
 }
