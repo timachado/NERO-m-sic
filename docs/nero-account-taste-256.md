@@ -12,3 +12,6 @@ A home seleciona três modos mutuamente exclusivos: identidade ainda não pronta
 Assemble release concluiu com sucesso; lintRelease bloqueou a assinatura com dois erros, primeiro ProduceStateDoesNotAssignValue em NeroAccountTaste.kt. Substituídos os dois produtores Compose por estado lembrado e LaunchedEffect com atribuições explícitas, revalidação do proprietário e permissão, mantendo cancelamento e isolamento. Pipeline imprime erros do relatório lint em falha, sem ignorar validações. Nova compilação exigida; não publicar artefato anterior.
 
 Revalidação: push da correção confirmado no ref candidato, mas nenhuma execução associada ao SHA apareceu nas consultas de Actions. Reacionar pipeline candidato com registro desta verificação, mantendo o código corrigido e todas as validações.
+
+## Autorização comercial
+O proprietário autorizou expressamente o lançamento da Build 256 após entrega da candidata assinada. A homologação física não foi relatada explicitamente. CI 47860055136 concluída com sucesso, artefato 16078052306. Promover exatamente o APK assinado, mantendo verificações de integridade, assinatura, OTA e FCM. Novo pedido de botões ±10 s será tratado em candidata posterior, sem modificar o APK 256 aprovado para publicação.
