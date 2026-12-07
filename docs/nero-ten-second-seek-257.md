@@ -4,3 +4,6 @@ Solicitação: manter faixa anterior/próxima e acrescentar ±10 s ao player. Bo
 
 ## Correção da CI 47866344206
 Kotlin bloqueou maxWidth implícito no RowScope aninhado (DSL marker). Capturar narrowControls no BoxWithConstraintsScope externo e reutilizar a variável local. Sem mudanças nos controles, permissões ou testes. Revalidar compilação, lint, testes e assinatura.
+
+## Homologação e publicação
+Proprietário confirmou Check ✅ após disponibilização da candidata assinada. Execução 47867786146 concluída com sucesso, artefato 16082735358, commit 7684b3da13f96489c4ecd83d6276e390b32edd80. Publicação autorizada exatamente deste APK, sem recompilação, com validação de hash, certificado, versão e atualização comercial; aviso FCM único após confirmação da publicação. Nenhuma alteração de permissões, preços ou planos.
