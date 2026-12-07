@@ -17,4 +17,13 @@ class NeroPlaybackControlsTest{
         assertEquals(NeroPlaybackAction.PAUSE,neroPlaybackAction(true,Player.STATE_READY))
         assertEquals(NeroPlaybackAction.RESUME,neroPlaybackAction(false,Player.STATE_READY))
     }
+    @Test fun relativeSeekUsesTenSecondsAndClampsToTrack(){
+        assertEquals(20000L,neroTenSecondTarget(30000L,120000L,false))
+        assertEquals(40000L,neroTenSecondTarget(30000L,120000L,true))
+        assertEquals(0L,neroTenSecondTarget(3000L,120000L,false))
+        assertEquals(120000L,neroTenSecondTarget(115000L,120000L,true))
+        assertEquals(120000L,neroTenSecondTarget(130000L,120000L,true))
+        assertNull(neroTenSecondTarget(1000L,0L,true))
+        assertNull(neroTenSecondTarget(-1L,10000L,false))
+    }
 }

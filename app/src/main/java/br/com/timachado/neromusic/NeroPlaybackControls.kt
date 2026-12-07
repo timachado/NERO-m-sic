@@ -47,3 +47,21 @@ internal fun retryNeroPlayback(player:Player){
     player.prepare()
     player.play()
 }
+
+// Relative seek in the current item only, using the controller's live position.
+internal fun neroTenSecondTarget(position:Long,duration:Long,forward:Boolean):Long?{
+    if(duration<=0L||position<0L)return null
+    val current=position.coerceAtMost(duration)
+    return if(forward)current+minOf(10000L,duration-current) else (current-10000L).coerceAtLeast(0L)
+}
+internal fun canNeroSeekTenSeconds(player:Player?,expectedId:String):Boolean =
+    player!=null&&expectedId.isNotBlank()&&NeroPlaybackAccess.allowed()&&
+    player.isCommandAvailable(Player.COMMAND_GET_CURRENT_MEDIA_ITEM)&&
+    player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)&&
+    player.currentMediaItem?.mediaId==expectedId&&player.isCurrentMediaItemSeekable&&
+    player.duration>0L&&!TogetherFollowerPlayback.ownsCurrentMedia(expectedId)
+internal fun neroSeekTenSeconds(player:Player?,expectedId:String,forward:Boolean){
+    if(player==null||!canNeroSeekTenSeconds(player,expectedId))return
+    val target=neroTenSecondTarget(player.currentPosition,player.duration,forward)?:return
+    if(canNeroSeekTenSeconds(player,expectedId)&&target!=player.currentPosition)player.seekTo(target)
+}

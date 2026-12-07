@@ -133,7 +133,7 @@ internal fun PlansScreen(onBack:()->Unit,modifier:Modifier=Modifier,canPlayToget
                 }
                 Icon(if(premium)Icons.Default.CheckCircle else Icons.Default.WorkspacePremium,null,tint=premiumGreen,modifier=Modifier.size(20.dp))
             }
-            listOf("Tudo do Free","Reprodução na ordem escolhida","Voltar, repetir e ajustar posição","Controle da fila","NERO DJ · mixes personalizados","NERO Studio · temas exclusivos","Personalização avançada do player","NERO Replay 365","NERO Smart Library","Backup e exportação avançada","Smart Mix e Daily Mix avançados").forEach { PlanFeature(it,premium) }
+            listOf("Tudo do Free","Reprodução na ordem escolhida","Voltar, repetir e ajustar posição (±10 segundos)","Controle da fila","NERO DJ · mixes personalizados","NERO Studio · temas exclusivos","Personalização avançada do player","NERO Replay 365","NERO Smart Library","Backup e exportação avançada","Smart Mix e Daily Mix avançados").forEach { PlanFeature(it,premium) }
             PlanFeature("Tempo e tonalidade · velocidade e semitons",premium)
             PlanFeature("NERO Together · criar salas e sincronizar músicas",premium)
             PlanFeature("NERO Identify · até 10 identificações",premium&&NeroIdentifyClient.enabled)

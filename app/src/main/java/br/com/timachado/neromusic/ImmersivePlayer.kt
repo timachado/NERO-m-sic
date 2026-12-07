@@ -59,7 +59,7 @@ internal fun ImmersivePlayer(
     var fullscreen by rememberSaveable{mutableStateOf(false)}
     LaunchedEffect(videoMode){if(!videoMode)fullscreen=false}
     if(fullscreen&&videoMode&&videoPlayer!=null){
-        FullscreenClip(videoPlayer,title,artist,position,duration,playing,videoQuality,error,onVideoQuality,onSeek,onPlayPause,onPrevious,onNext,onClose={fullscreen=false},onAudio={fullscreen=false;onVideoToggle()},pipSupported=pipSupported,onPip=onPip,favorite=favorite,canFavorite=canSave,onFavorite=onFavorite,fullControls=fullControls,nextAvailable=nextAvailable)
+        FullscreenClip(videoPlayer,title,artist,position,duration,playing,videoQuality,error,onVideoQuality,onSeek,onPlayPause,onPrevious,onNext,onClose={fullscreen=false},onAudio={fullscreen=false;onVideoToggle()},pipSupported=pipSupported,onPip=onPip,favorite=favorite,canFavorite=canSave,onFavorite=onFavorite,fullControls=fullControls,nextAvailable=nextAvailable,expectedMediaId=mediaId)
         return
     }
     val appearance=LocalNeroTheme.current
@@ -249,19 +249,28 @@ internal fun ImmersivePlayer(
             }
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){
                 val skipShape=RoundedCornerShape(22.dp)
+                val skipSize=if(maxWidth<380.dp)48.dp else 54.dp
+                val playSize=if(maxWidth<380.dp)64.dp else 76.dp
+                val relativeSeek=ready&&fullControls&&duration>0&&canNeroSeekTenSeconds(videoPlayer,mediaId)
                 IconButton(onClick=onPrevious,enabled=ready&&fullControls,
-                    modifier=Modifier.size(60.dp).background(panel.copy(alpha=.85f),skipShape).border(1.dp,aqua.copy(alpha=.65f),skipShape)){
+                    modifier=Modifier.size(skipSize).background(panel.copy(alpha=.85f),skipShape).border(1.dp,aqua.copy(alpha=.65f),skipShape)){
                     Icon(Icons.Default.SkipPrevious,"Anterior",tint=if(fullControls)Color.White else Color.White.copy(alpha=.28f),modifier=Modifier.size(32.dp))
                 }
-                Box(Modifier.size(if(compact)84.dp else 94.dp).background(neon.copy(alpha=.12f),RoundedCornerShape(50)).border(1.dp,neon.copy(alpha=.5f),RoundedCornerShape(50)),contentAlignment=Alignment.Center){
-                    FilledIconButton(onClick=onPlayPause,enabled=ready,modifier=Modifier.size(if(compact)72.dp else 82.dp)
+                IconButton(onClick={neroSeekTenSeconds(videoPlayer,mediaId,false)},enabled=relativeSeek,modifier=Modifier.size(48.dp)){
+                    Icon(Icons.Default.Replay10,"Retroceder 10 segundos",tint=if(relativeSeek)Color.White else Color.White.copy(alpha=.28f),modifier=Modifier.size(28.dp))
+                }
+                Box(Modifier.size(playSize+8.dp).background(neon.copy(alpha=.12f),RoundedCornerShape(50)).border(1.dp,neon.copy(alpha=.5f),RoundedCornerShape(50)),contentAlignment=Alignment.Center){
+                    FilledIconButton(onClick=onPlayPause,enabled=ready,modifier=Modifier.size(playSize)
                         .shadow(10.dp,RoundedCornerShape(50)).border(1.dp,neon,RoundedCornerShape(50)),
                         colors=IconButtonDefaults.filledIconButtonColors(containerColor=neon,contentColor=Color.Black)){
                         Icon(if(playing)Icons.Default.Pause else Icons.Default.PlayArrow,"Reproduzir ou pausar",Modifier.size(40.dp))
                     }
                 }
+                IconButton(onClick={neroSeekTenSeconds(videoPlayer,mediaId,true)},enabled=relativeSeek,modifier=Modifier.size(48.dp)){
+                    Icon(Icons.Default.Forward10,"Adiantar 10 segundos",tint=if(relativeSeek)Color.White else Color.White.copy(alpha=.28f),modifier=Modifier.size(28.dp))
+                }
                 IconButton(onClick=onNext,enabled=ready&&nextAvailable,
-                    modifier=Modifier.size(60.dp).background(panel.copy(alpha=.85f),skipShape).border(1.dp,aqua.copy(alpha=.65f),skipShape)){
+                    modifier=Modifier.size(skipSize).background(panel.copy(alpha=.85f),skipShape).border(1.dp,aqua.copy(alpha=.65f),skipShape)){
                     Icon(Icons.Default.SkipNext,"Próxima",tint=if(ready&&nextAvailable)Color.White else Color.White.copy(alpha=.28f),modifier=Modifier.size(32.dp))
                 }
             }
