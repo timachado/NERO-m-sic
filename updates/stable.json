@@ -2,10 +2,10 @@
   "applicationId": "br.com.timachado.neromusic",
   "channel": "stable",
   "published": true,
-  "versionCode": 256,
-  "versionName": "1.4.15",
-  "downloadUrl": "https://github.com/timachado/NERO-m-sic/releases/download/v1.4.15/NERO-Music.apk",
-  "sha256": "2fbafc576d1e9046cbd4b21a7e0e32a9af1ebc33a8ed1d4c4cfa63677d20b23b",
-  "publishedAt": "2026-12-07T16:24:23Z",
-  "releaseNotes": "• NERO Intelligence 2.0: recomendações na tela inicial personalizadas pela conta, com artistas seguidos, curtidas, playlists e álbuns salvos.\n• Com autorização de histórico, aprendizado pelo tempo ouvido neste aparelho nos últimos 30 dias. Recomendações originais preservadas para visitantes; catálogo geral acessível aos usuários logados.\n• Disponível no Free e Premium, sem acesso ao e-mail. Controles de privacidade e separação por conta.\n• Organização por arraste, Smart Lyrics, Identify, Groove SMG, Groove Worship, compartilhamento, tempo e tonalidade e demais funções preservadas.\n"
+  "versionCode": 257,
+  "versionName": "1.4.16",
+  "downloadUrl": "https://github.com/timachado/NERO-m-sic/releases/download/v1.4.16/NERO-Music.apk",
+  "sha256": "4fc1f119796306ee300356f01cc1f17c96dcda352107efc4ba094d3dd37fc9be",
+  "publishedAt": "2026-12-07T16:46:26Z",
+  "releaseNotes": "• Novos botões para retroceder e adiantar 10 segundos na faixa, no player principal e no vídeo em tela cheia, respeitando as permissões Premium existentes.\n• Mantidos os controles de faixa anterior, próxima faixa e reprodução/pausa, com ajuste de layout para telas compactas.\n• NERO Intelligence 2.0 e recomendações personalizadas por conta preservadas; visitantes continuam com as recomendações originais.\n• Demais recursos, biblioteca, playlists, letras sincronizadas e configurações preservados.\n"
 }
