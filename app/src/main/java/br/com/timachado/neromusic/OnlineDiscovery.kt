@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -191,7 +193,11 @@ private fun OnlineDiscoveryContent(favorites:List<OnlineRef>,canPlay:Boolean,onQ
 }
 @Composable
 internal fun OnlineDiscoveryRow(rows:List<NativeMusicHit>,canPlay:Boolean,onQueue:(List<MediaItem>,Int)->Unit){
-    LazyRow(horizontalArrangement=Arrangement.spacedBy(10.dp)){
+    NeroDiscoveryCards(rows,canPlay,rememberLazyListState(),onQueue)
+}
+@Composable
+internal fun NeroDiscoveryCards(rows:List<NativeMusicHit>,canPlay:Boolean,state:LazyListState,onQueue:(List<MediaItem>,Int)->Unit){
+    LazyRow(state=state,horizontalArrangement=Arrangement.spacedBy(10.dp)){
         items(rows,key={it.id}){hit->
             val now=LocalNeroNowPlaying.current
             Card(onClick={if(now.matches(hit.reference().id))now.open()else{val (queue,index)=nativeQueue(rows,hit);onQueue(queue,index)}},enabled=canPlay,modifier=Modifier.width(132.dp),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)){

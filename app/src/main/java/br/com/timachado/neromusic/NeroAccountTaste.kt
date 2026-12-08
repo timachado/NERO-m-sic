@@ -134,8 +134,8 @@ internal fun neroTasteSavedTrackIds(snapshot:CloudLibrarySnapshot?):List<String>
                 if(!durationAllowed)Text("Permita o histórico para aprender com o tempo de escuta. O histórico ou Replay pausado também pausa essa medição.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 if(listening.isNotEmpty()){
                     Text("Mais ouvidas neste aparelho · últimos 30 dias",fontWeight=FontWeight.Medium)
-                    val rows=listening.mapNotNull{musicHitFromRef(OnlineRef("youtube:"+it.id,it.title,it.artist))}.filter{it.id !in hidden}.take(10)
-                    if(rows.isNotEmpty())OnlineDiscoveryRow(rows,canPlay){queue,index->if(active())onQueue(queue,index)}
+                    val rows=listening.mapNotNull{musicHitFromRef(OnlineRef("youtube:"+it.id,it.title,it.artist))}.filter{it.id !in hidden}
+                    if(rows.isNotEmpty())NeroFocusedListeningRow(rows,canPlay){queue,index->if(active())onQueue(queue,index)}
                 }
                 Row(Modifier.fillMaxWidth(),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
                     Text("Recomendações automáticas na tela inicial",modifier=Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
