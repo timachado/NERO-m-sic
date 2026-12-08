@@ -2,10 +2,10 @@
   "applicationId": "br.com.timachado.neromusic",
   "channel": "stable",
   "published": true,
-  "versionCode": 258,
-  "versionName": "1.4.17",
-  "downloadUrl": "https://github.com/timachado/NERO-m-sic/releases/download/v1.4.17/NERO-Music.apk",
-  "sha256": "9ca9d1d9cb441500ac9417f4ca3f6edfe130144ce02fba27559330b188d8df9e",
-  "publishedAt": "2026-12-08T06:26:34Z",
-  "releaseNotes": "• NERO Autoplay inteligente: seleção automática de músicas de artistas compatíveis com o gênero da faixa atual, inclusive em buscas pelo título.\n• Reconhecimento de créditos conjuntos, teste de regressão para Semi Nua e bloqueio de candidatos incompatíveis com o gênero identificado. Sem classificação suficiente, a fila termina normalmente.\n• Reprodução automática e rádio online respeitam o contexto musical; playlists e filas criadas manualmente permanecem intactas. Classificação baseada no catálogo de artistas, sem análise acústica individual.\n• NERO Intelligence 2.0, botões de 10 segundos, biblioteca, letras e demais recursos anteriores preservados. Disponível no Free e Premium.\n"
+  "versionCode": 259,
+  "versionName": "1.4.18",
+  "downloadUrl": "https://github.com/timachado/NERO-m-sic/releases/download/v1.4.18/NERO-Music.apk",
+  "sha256": "49bb23b892a4e3366ecc992a1672a74382201f7fefa5c430f8218f3765677e9d",
+  "publishedAt": "2026-12-08T07:05:17Z",
+  "releaseNotes": "• NERO Smart Focus: estabilização do card da faixa atual na seção Mais ouvidas neste aparelho, evitando deslocamentos a cada atualização de tempo ouvido.\n• Ao trocar a música, foco automático no card elegível, preservando a navegação manual. Histórico real, privacidade, ranking e preferências da conta preservados.\n• Autoplay inteligente, NERO Intelligence 2.0, controles de 10 segundos e demais funcionalidades anteriores preservados.\n• Sem alterações nos planos Free e Premium.\n"
 }
