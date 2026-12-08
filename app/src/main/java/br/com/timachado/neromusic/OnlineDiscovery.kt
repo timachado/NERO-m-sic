@@ -29,12 +29,14 @@ internal object NeroAutoplay{
     fun set(context:Context,value:Boolean){context.getSharedPreferences("nero_playback",0).edit().putBoolean("online_autoplay",value).apply()}
 }
 internal fun Heard.asNativeHit():NativeMusicHit?=musicHitFromRef(OnlineRef(id,title,artist))
-internal suspend fun onlineRadio(seed:NativeMusicHit,excluded:Set<String>):List<NativeMusicHit>{
-    val artist=seed.artist.removeSuffix(" - Topic").trim()
-    val term=artist.ifBlank{seed.title}.take(100)
-    if(term.length<3)return emptyList()
-    val rows=NativeMusicCatalog.search(term)
-    return rows.filter{it.id!=seed.id&&it.id !in excluded}.distinctBy{it.id}.take(20)
+internal suspend fun onlineRadio(seed:NativeMusicHit,excluded:Set<String>,selectedGenre:String?=null):List<NativeMusicHit>{
+    val profile=neroContinuity(seed,selectedGenre)
+    val groups=mutableListOf<List<NativeMusicHit>>()
+    for(term in neroContinuityQueries(seed,profile)){
+        try{groups+=NativeMusicCatalog.search(term).take(30)}
+        catch(e:CancellationException){throw e}catch(_:Exception){}
+    }
+    return neroContinuityRank(seed,profile,groups,excluded)
 }
 @Composable
 internal fun OnlineDiscoveryShelf(favorites:List<OnlineRef>,canPlay:Boolean,onQueue:(List<MediaItem>,Int)->Unit,onSearch:(String)->Unit={},onAlbum:(NativeCollection)->Unit={}){

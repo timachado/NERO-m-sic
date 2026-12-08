@@ -12,7 +12,7 @@ internal fun genreKey(value:String):String =
 private fun artistGenreKey(value:String)=genreKey(value).removeSuffix(" topic").removeSuffix(" oficial").removeSuffix(" official").trim()
 internal val neroGenres=listOf(
     NeroGenre("Pagode",listOf("Grupo Menos É Mais","Turma do Pagode","Sorriso Maroto","Dilsinho","Ferrugem","Péricles","Belo","Pixote","Exaltasamba","Thiaguinho","Mumuzinho","Revelação","Grupo Revelação","Jeito Moleque","Raça Negra","Só Pra Contrariar","Suel")),
-    NeroGenre("Sertanejo",listOf("Zé Neto e Cristiano","Jorge e Mateus","Henrique e Juliano","Clayton e Romário","Hugo e Guilherme","Marília Mendonça","Maiara e Maraisa","Gusttavo Lima","Luan Santana","Matheus e Kauan","Ana Castela","Simone Mendes","Zezé Di Camargo e Luciano","Chitãozinho e Xororó")),
+    NeroGenre("Sertanejo",listOf("Zé Neto e Cristiano","Jorge e Mateus","Henrique e Juliano","Clayton e Romário","Hugo e Guilherme","Marília Mendonça","Maiara e Maraisa","Gusttavo Lima","Luan Santana","Matheus e Kauan","Ana Castela","Simone Mendes","Zezé Di Camargo e Luciano","Chitãozinho e Xororó","Roberta Miranda")),
     NeroGenre("Pop Brasil",listOf("Anitta","Ludmilla","Pabllo Vittar","Luísa Sonza","Jão","IZA","Gloria Groove","Melim"),"pop",listOf("pop","pop nacional","pop brasileiro")),
     NeroGenre("Gospel",listOf("Fernandinho","Gabriela Rocha","Aline Barros","Diante do Trono","Isaias Saad","Anderson Freire","Morada","Bruna Karla","Cassiane")),
     // Artist-specific discovery collection, not a claim of an independent musical genre.

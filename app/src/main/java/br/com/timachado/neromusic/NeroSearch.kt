@@ -156,7 +156,8 @@ internal fun NeroSearch(tracks:List<Track>,canPlay:Boolean,onPlay:(Track)->Unit,
         rememberQuery(term);focusManager.clearFocus();keyboard?.hide()
         val clip=tab==SearchTab.CLIPS
         if(currentId==hit.reference().id&&currentVideo==clip){onOpenPlayer();return}
-        val (queue,index)=nativeQueue(nativeResults+moreArtist,hit,video=clip)
+        val related=neroContextualSearchQueue(hit,nativeResults+moreArtist,activeGenre?.label)
+        val (queue,index)=nativeQueue(related,hit,video=clip)
         onNativeQueue(queue.withOrigin(PlaybackOrigin("search",term,"")),index)
         if(clip)onOpenPlayer()
     }

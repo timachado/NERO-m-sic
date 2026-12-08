@@ -137,19 +137,32 @@ class PlaybackService : MediaLibraryService() {
                 if(state!=Player.STATE_ENDED){autoplayJob?.cancel();return}
                 if(TogetherFollowerPlayback.owns(player)||player.currentMediaItem?.isNeroVideo()==true||!NativeMusicCatalog.enabled||!NeroAutoplay.enabled(applicationContext)||!player.playWhenReady||
                     player.repeatMode!=Player.REPEAT_MODE_OFF||NeroSleepTimer.deadline.value!=null)return
-                val seed=player.currentMediaItem?.let(::youtubeRefFromItem)?.let(::musicHitFromRef)?:return
+                val seedItem=player.currentMediaItem?:return
+                val seed=youtubeRefFromItem(seedItem)?.let(::musicHitFromRef)?:return
+                if(!NeroSupabase.identityReady.value)return
+                val owner=NeroSupabase.activeUid.value
+                val selectedGenre=seedItem.playbackOrigin()?.takeIf{it.kind=="search"}?.name
+                val profile=neroContinuity(seed,selectedGenre)
+                if(profile.genres.isEmpty())return
                 val ids=(0 until player.mediaItemCount).map{player.getMediaItemAt(it).mediaId}
-                val excluded=(ids+history(applicationContext).map{it.id}).map{it.removePrefix("youtube:")}.toSet()
+                val excluded=(ids+history(applicationContext).map{it.id}+runCatching{scopedHiddenSongs(applicationContext,owner)}.getOrElse{return}).map{it.removePrefix("youtube:")}.toSet()
                 autoplayJob?.cancel()
                 autoplayJob=timerScope.launch{
                     try{
-                        val next=onlineRadio(seed,excluded).take(10)
+                        val next=onlineRadio(seed,excluded,selectedGenre).take(10)
                         if(next.isEmpty()||!NeroAutoplay.enabled(applicationContext)||!player.playWhenReady||
                             player.playbackState!=Player.STATE_ENDED||player.repeatMode!=Player.REPEAT_MODE_OFF||
-                            NeroSleepTimer.deadline.value!=null||
+                            NeroSleepTimer.deadline.value!=null||TogetherFollowerPlayback.owns(player)||
+                            !NeroSupabase.identityReady.value||NeroSupabase.activeUid.value!=owner||
+                            player.currentMediaItem!=seedItem||
                             (0 until player.mediaItemCount).map{player.getMediaItemAt(it).mediaId}!=ids)return@launch
-                        // Keep a bounded timeline, including the last track for Previous.
-                        player.setMediaItems((listOf(seed)+next).map{it.queueItem()},1,0L)
+                        val hiddenNow=runCatching{scopedHiddenSongs(applicationContext,owner)}.getOrElse{return@launch}
+                        val valid=next.filter{it.id !in hiddenNow&&profile.accepts(it)}
+                        if(valid.isEmpty())return@launch
+                        val continuation=valid.map{it.queueItem()}.let{items->
+                            profile.genreLabel?.let{items.withOrigin(PlaybackOrigin("search",it,""))}?:items
+                        }
+                        player.setMediaItems(listOf(seedItem)+continuation,1,0L)
                         player.prepare()
                         player.play()
                     }catch(e:CancellationException){throw e}catch(_:Exception){/* End normally if no more tracks can be found. */}

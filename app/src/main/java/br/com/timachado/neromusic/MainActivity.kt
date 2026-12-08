@@ -526,11 +526,18 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
                             radioBusy=true
                             radioScope.launch{
                                 try{
-                                    val rows=onlineRadio(seed,setOf(seed.id))
-                                    if(controller===p&&p.currentMediaItem?.mediaId=="youtube:"+seed.id){
+                                    val selectedGenre=p.currentMediaItem?.playbackOrigin()?.takeIf{it.kind=="search"}?.name
+                                     val profile=neroContinuity(seed,selectedGenre)
+                                     val owner=NeroSupabase.activeUid.value
+                                     if(!NeroSupabase.identityReady.value)return@launch
+                                     val hidden=runCatching{scopedHiddenSongs(context,owner)}.getOrElse{return@launch}
+                                     val rows=onlineRadio(seed,setOf(seed.id)+hidden,selectedGenre)
+                                    if(controller===p&&p.currentMediaItem?.mediaId=="youtube:"+seed.id&&NeroSupabase.identityReady.value&&NeroSupabase.activeUid.value==owner){
                                         if(rows.isNotEmpty()){
                                             p.shuffleModeEnabled=false;p.repeatMode=Player.REPEAT_MODE_OFF
-                                            p.setMediaItems((listOf(seed)+rows).map{it.queueItem()},0,0L);p.prepare();p.play()
+                                            val seedItem=p.currentMediaItem?:return@launch
+                                             val continuation=rows.map{it.queueItem()}.let{items->profile.genreLabel?.let{items.withOrigin(PlaybackOrigin("search",it,""))}?:items}
+                                             p.setMediaItems(listOf(seedItem)+continuation,0,0L);p.prepare();p.play()
                                         }else android.widget.Toast.makeText(context,"Nenhuma faixa para a rádio.",android.widget.Toast.LENGTH_SHORT).show()
                                     }
                                 }catch(e:CancellationException){throw e}catch(_:Exception){android.widget.Toast.makeText(context,"Rádio temporariamente indisponível.",android.widget.Toast.LENGTH_SHORT).show()}
