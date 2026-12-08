@@ -26,7 +26,7 @@ internal val neroGenres=listOf(
     NeroGenre("Hip-hop",listOf("Emicida","Racionais MC's","Criolo","Sabotage","Djonga","Rashid","BK'"),"hip hop",listOf("rap","rap nacional","rap brasileiro","hip hop nacional")),
     NeroGenre("Jazz",listOf("Miles Davis","John Coltrane","Ella Fitzgerald","Louis Armstrong","Bill Evans","Thelonious Monk")),
     NeroGenre("Clássica",listOf("Yo-Yo Ma","Lang Lang","Hilary Hahn","Martha Argerich","Itzhak Perlman","André Rieu"),"classical",listOf("música clássica","erudita")),
-    NeroGenre("Funk",listOf("MC Tuto","MC Hariel","MC Ryan SP","MC IG","MC Cabelinho","MC Livinho","MC Don Juan","MC Fioti","MC Kevin","MC Davi"),"funk carioca",listOf("funk brasileiro","funk br","funk paulista","funk carioca")),
+    NeroGenre("Funk",listOf("MC Tuto","MC Hariel","MC Ryan SP","MC IG","MC Cabelinho","MC Livinho","MC Don Juan","MC Fioti","MC Kevin","MC Davi","MC GP","MC Meno K","MC RN do Capão","MC Rick","MC Negão Original","Aaron Modesto","DU'L","DJ Guh Mix","Marquinho no Beat"),"funk carioca",listOf("funk brasileiro","funk br","funk paulista","funk carioca")),
     NeroGenre("Trap",listOf("Matuê","Teto","WIU","Veigh","Orochi","Filipe Ret","KayBlack","Recayd Mob"),"trap",listOf("trap brasileiro")),
     NeroGenre("Rap internacional",listOf("Eminem","Nas","Tupac","Jay-Z","Kendrick Lamar","Drake","J. Cole"),"hip hop",listOf("rap internacional","hip hop internacional")),
     NeroGenre("Pop internacional",listOf("Taylor Swift","Ariana Grande","Bruno Mars","Dua Lipa","Lady Gaga","Ed Sheeran","Katy Perry","Michael Jackson"),"pop",listOf("pop mundial")),

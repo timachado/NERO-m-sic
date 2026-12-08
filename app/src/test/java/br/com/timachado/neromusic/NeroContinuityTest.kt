@@ -37,4 +37,18 @@ class NeroContinuityTest{
         assertTrue(neroContinuityQueries(unknown,neroContinuity(unknown,"Funk")).isEmpty())
         assertEquals(listOf(unknown),neroContextualSearchQueue(unknown,listOf(wrong,funk2),"Funk"))
     }
+    @Test fun semiNuaSearchRecognizesCollaborationsWithoutGenreMenu(){
+        val seed=NativeMusicHit("Dyz6--f1FgE","Semi Nua","MC GP, MC Meno K, Aaron Modesto, MC RN do Capão, DU'L, MC Rick, DJ Guh Mix, Marquinho no Beat, MC Ryan SP, MC Negão Original",548)
+        val profile=neroContinuity(seed,"Semi Nua")
+        assertEquals("Funk",profile.genreLabel)
+        assertEquals("Funk",neroContinuity(hit("abcdefghijk","MC Negão Original - Topic")).genreLabel)
+        assertEquals(listOf(seed,funk2),neroContextualSearchQueue(seed,listOf(seed,wrong,funk2),"Semi Nua"))
+        assertEquals(listOf(funk2),neroContinuityRank(seed,profile,listOf(listOf(wrong,funk2)),emptySet()))
+        assertTrue(neroContinuityQueries(seed,profile).contains("MC GP"))
+    }
+    @Test fun conflictingKnownCreditsDoNotAssumeGenre(){
+        assertTrue(neroContinuityGenres("MC GP & Roberta Miranda").isEmpty())
+        assertEquals("Sertanejo",neroContinuity(hit("abcdefghijk","Jorge e Mateus")).genreLabel)
+        assertTrue(neroContinuityGenres("MC Artista Desconhecido").isEmpty())
+    }
 }
