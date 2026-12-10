@@ -53,7 +53,7 @@ internal fun neroReadAdaptiveScores(json:JSONObject):NeroAdaptiveScores{
         val obj=json.getJSONObject(name)
         return obj.keys().asSequence().take(1500).mapNotNull{key->
             val value=obj.optDouble(key,Double.NaN)
-            if(key.isNotBlank()&&value.isFinite()&&value in 0.0..1.0)key to value else null
+            if(key.isNotBlank()&&value.isFinite()&&value in 0.0..1.000001)key to value.coerceAtMost(1.0) else null
         }.toMap()
     }
     return NeroAdaptiveScores(read("artists"),read("styles"))

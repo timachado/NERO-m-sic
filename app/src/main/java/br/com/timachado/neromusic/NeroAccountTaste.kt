@@ -104,8 +104,14 @@ internal fun neroTasteSavedTrackIds(snapshot:CloudLibrarySnapshot?):List<String>
         }
         val listening=if(durationAllowed)heard.tracks else emptyList()
         val profile=heard.profile?.takeIf{durationAllowed}
-        val seeds=remember(profile,dna){neroAdaptiveHomeArtists(profile,dna)}
-        val styles=remember(profile,dna){neroAdaptiveHomeStyles(profile,dna)}
+        // Once the listening snapshot exists, only explicit library changes can
+        // modify its supplementary signals within the day, not raw recent plays.
+        val explicitDna=remember(library){
+            musicalDna(library?.artists.orEmpty(),library?.favorites.orEmpty().map{it.artist},emptyList(),false,neroTasteSavedArtists(library))
+        }
+        val homeDna=if(profile!=null)explicitDna else dna
+        val seeds=remember(profile,homeDna){neroAdaptiveHomeArtists(profile,homeDna)}
+        val styles=remember(profile,homeDna){neroAdaptiveHomeStyles(profile,homeDna)}
         val hidden=rememberHiddenSongs()
         val excluded=remember(library,recentRows,listening){(library?.favorites.orEmpty().map{it.id}+neroTasteSavedTrackIds(library)+recentRows.map{it.id}+listening.map{it.id}).mapNotNull(::recommendationId).toSet()}
         fun active()=NeroSupabase.identityReady.value&&NeroSupabase.activeUid.value==owner
