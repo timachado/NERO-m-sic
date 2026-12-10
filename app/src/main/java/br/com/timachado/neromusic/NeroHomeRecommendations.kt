@@ -35,9 +35,18 @@ private object NeroHomeRecommendationCache{
         var busy by remember{mutableStateOf(false)}
         var failed by remember{mutableStateOf(false)}
         var request by remember{mutableIntStateOf(0)}
+        var automaticRefresh by remember{mutableIntStateOf(0)}
         fun active()=NeroSupabase.identityReady.value&&NeroSupabase.activeUid.value==uid
-        LaunchedEffect(cacheKey,request){
-            if(request==0&&NeroHomeRecommendationCache.get(cacheKey)!=null)return@LaunchedEffect
+        LaunchedEffect(cacheKey){
+            while(true){
+                val cached=NeroHomeRecommendationCache.get(cacheKey)
+                val remaining=if(cached==null)21600000L else (21600000L-(SystemClock.elapsedRealtime()-cached.at)).coerceAtLeast(1000L)
+                delay(remaining)
+                if(active()&&NeroHomeRecommendationCache.get(cacheKey)==null&&!busy)automaticRefresh++
+            }
+        }
+        LaunchedEffect(cacheKey,request,automaticRefresh){
+            if(request==0&&automaticRefresh==0&&NeroHomeRecommendationCache.get(cacheKey)!=null)return@LaunchedEffect
             busy=true;failed=false
             try{
                 // Debounce rapid changes to listening rank and bound to four artist searches.

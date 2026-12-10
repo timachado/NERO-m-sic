@@ -93,13 +93,19 @@ internal fun neroTasteSavedTrackIds(snapshot:CloudLibrarySnapshot?):List<String>
             musicalDna(library?.artists.orEmpty(),library?.favorites.orEmpty().map{it.artist},recent,allowed,neroTasteSavedArtists(library))
         }
         val durationAllowed=remember(owner,privacyRevision,allowed){NeroTasteListening.allowed(context,owner)}
-        var heard by remember(owner,durationAllowed){mutableStateOf(emptyList<ReplayTrack>())}
-        LaunchedEffect(owner,durationAllowed,listeningRevision){
-            val result=if(durationAllowed)withContext(Dispatchers.IO){neroHomeListeningTracks(NeroTasteListening.read(context,owner),NeroReplay.today())}else emptyList()
-            heard=if(NeroTasteListening.allowed(context,owner))result else emptyList()
+        var day by remember(owner){mutableLongStateOf(NeroReplay.today())}
+        LaunchedEffect(owner){while(true){day=NeroReplay.today();delay(30000L)}}
+        val emptySnapshot=NeroHomeListeningSnapshot(emptyList(),null)
+        val generation=NeroTasteListening.generation
+        var heard by remember(owner,durationAllowed,generation){mutableStateOf(emptySnapshot)}
+        LaunchedEffect(owner,durationAllowed,listeningRevision,day,generation){
+            val result=if(durationAllowed)withContext(Dispatchers.IO){NeroTasteListening.homeSnapshot(context,owner,day)}else emptySnapshot
+            heard=if(NeroTasteListening.allowed(context,owner)&&NeroTasteListening.generation==generation)result else emptySnapshot
         }
-        val listening=if(durationAllowed)heard else emptyList()
-        val seeds=remember(listening,dna){neroHomeArtistSeeds(listening,dna)}
+        val listening=if(durationAllowed)heard.tracks else emptyList()
+        val profile=heard.profile?.takeIf{durationAllowed}
+        val seeds=remember(profile,dna){neroAdaptiveHomeArtists(profile,dna)}
+        val styles=remember(profile,dna){neroAdaptiveHomeStyles(profile,dna)}
         val hidden=rememberHiddenSongs()
         val excluded=remember(library,recentRows,listening){(library?.favorites.orEmpty().map{it.id}+neroTasteSavedTrackIds(library)+recentRows.map{it.id}+listening.map{it.id}).mapNotNull(::recommendationId).toSet()}
         fun active()=NeroSupabase.identityReady.value&&NeroSupabase.activeUid.value==owner
@@ -111,10 +117,10 @@ internal fun neroTasteSavedTrackIds(snapshot:CloudLibrarySnapshot?):List<String>
                     Text("Curta músicas, siga artistas ou salve álbuns e playlists para personalizar esta área.",style=MaterialTheme.typography.bodySmall)
                 }else{
                     Text("Inspirado na biblioteca e nas preferências da sua conta.",style=MaterialTheme.typography.bodySmall)
-                    if(dna.styles.isNotEmpty()){
+                    if(styles.isNotEmpty()){
                         Text("Estilos que combinam com você",fontWeight=FontWeight.Medium)
                         LazyRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                            items(dna.styles){style->AssistChip(onClick={if(active())onSearch(style)},label={Text(style)})}
+                            items(styles,key={it}){style->AssistChip(onClick={if(active())onSearch(style)},label={Text(style)})}
                         }
                     }
                     Text("Artistas em destaque",fontWeight=FontWeight.Medium)
@@ -123,6 +129,10 @@ internal fun neroTasteSavedTrackIds(snapshot:CloudLibrarySnapshot?):List<String>
                             AssistChip(onClick={if(active())onSearch(artist)},label={Text(displayArtistName(artist),maxLines=1,overflow=TextOverflow.Ellipsis)})
                         }
                     }
+                }
+                if(profile!=null){
+                    Text(if(profile.day==day)"Perfil musical atualizado hoje" else "Perfil musical · atualização diária",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.secondary)
+                    Text("Aprendizado diário · consolidação semanal",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Row(Modifier.fillMaxWidth(),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
                     Text("Usar histórico e tempo ouvido",modifier=Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)

@@ -41,6 +41,35 @@ internal object NeroTasteListening{
         }
         return if(allowed(context,uid))rows else emptyList()
     }
+    // These derived snapshots live in the same account history prefs, so clear()
+    // removes them along with the listening data. No extra collection or sync.
+    @Synchronized fun homeSnapshot(context:Context,uid:String,day:Long):NeroHomeListeningSnapshot{
+        if(!allowed(context,uid))return NeroHomeListeningSnapshot(emptyList(),null)
+        val rows=read(context,uid)
+        val tracks=neroHomeListeningTracks(rows,day)
+        val p=prefs(context,uid)
+        val week=neroAdaptiveWeek(day)
+        val daily=runCatching{JSONObject(p.getString("adaptive_daily_v1",null)?: "{}")}.getOrNull()
+        val cached=runCatching{
+            daily?.takeIf{it.optLong("day",Long.MIN_VALUE)==day}?.let{neroReadAdaptiveScores(it.getJSONObject("scores"))}
+        }.getOrNull()
+        // Bootstrap only after real, nontrivial listening; don't lock an empty profile.
+        val current=cached?:neroAdaptiveScores(rows,day)
+        if(current.artists.isEmpty()||tracks.sumOf{it.millis}<60000L)return NeroHomeListeningSnapshot(tracks,null)
+        val savedWeek=runCatching{JSONObject(p.getString("adaptive_week_v1",null)?:"{}")}.getOrNull()
+        val anchor=runCatching{
+            savedWeek?.takeIf{it.optLong("week",Long.MIN_VALUE)==week}?.let{neroReadAdaptiveScores(it.getJSONObject("scores"))}
+        }.getOrNull()
+        val weekly=anchor?:neroAdaptiveScores(rows,week-1L)
+        if(!allowed(context,uid))return NeroHomeListeningSnapshot(emptyList(),null)
+        if(cached==null||anchor==null){
+            val edit=p.edit()
+            if(cached==null)edit.putString("adaptive_daily_v1",JSONObject().put("day",day).put("scores",neroAdaptiveScoresJson(current)).toString())
+            if(anchor==null)edit.putString("adaptive_week_v1",JSONObject().put("week",week).put("scores",neroAdaptiveScoresJson(weekly)).toString())
+            edit.apply()
+        }
+        return NeroHomeListeningSnapshot(tracks,neroAdaptiveProfile(day,current,weekly))
+    }
     @Synchronized fun add(context:Context,uid:String,mediaId:String,title:String,artist:String,ms:Long){
         if(!allowed(context,uid)||ms !in 1..6000L||title.isBlank()||artist.isBlank())return
         val id=recommendationId(mediaId)?:return
