@@ -2,10 +2,10 @@
   "applicationId": "br.com.timachado.neromusic",
   "channel": "stable",
   "published": true,
-  "versionCode": 259,
-  "versionName": "1.4.18",
-  "downloadUrl": "https://github.com/timachado/NERO-m-sic/releases/download/v1.4.18/NERO-Music.apk",
-  "sha256": "49bb23b892a4e3366ecc992a1672a74382201f7fefa5c430f8218f3765677e9d",
-  "publishedAt": "2026-12-08T07:05:17Z",
-  "releaseNotes": "• NERO Smart Focus: estabilização do card da faixa atual na seção Mais ouvidas neste aparelho, evitando deslocamentos a cada atualização de tempo ouvido.\n• Ao trocar a música, foco automático no card elegível, preservando a navegação manual. Histórico real, privacidade, ranking e preferências da conta preservados.\n• Autoplay inteligente, NERO Intelligence 2.0, controles de 10 segundos e demais funcionalidades anteriores preservados.\n• Sem alterações nos planos Free e Premium.\n"
+  "versionCode": 260,
+  "versionName": "1.4.19",
+  "downloadUrl": "https://github.com/timachado/NERO-m-sic/releases/download/v1.4.19/NERO-Music.apk",
+  "sha256": "738be1a73342034458e75a8706aa5349379fa8dbb11c6ae1371d51b788ab047c",
+  "publishedAt": "2026-12-10T12:23:58Z",
+  "releaseNotes": "• NERO Adaptive Intelligence: atualização diária dos estilos e artistas em destaque, com referência semanal para estabilizar as preferências musicais.\n• Aprendizado opcional pelo tempo ouvido neste aparelho: pesos de 50%, 30% e 20% nas três faixas de recência dos últimos 30 dias; referência semanal combinada com pontuação diária. Biblioteca e sinais explícitos preservados.\n• Recomendações renovadas após seis horas com a home ativa ou no retorno quando expiradas; atualização manual disponível. Sem processamento permanente em segundo plano ou novas APIs.\n• Smart Focus, Autoplay inteligente por gênero, controles de 10 segundos, privacidade e demais recursos preservados. Sem alterações de planos ou preços.\n"
 }
