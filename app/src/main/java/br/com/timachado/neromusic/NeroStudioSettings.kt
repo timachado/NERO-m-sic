@@ -59,13 +59,15 @@ private object NeroStudioStore{
             neroStudioColor(p.getLong(k+"primary",0xFFD4AF37),0xFFD4AF37),neroStudioColor(p.getLong(k+"secondary",0xFF00E5FF),0xFF00E5FF),
             p.getStringSet(k+"favorites",emptySet()).orEmpty().filter{n->NeroPlayerTheme.entries.any{it.name==n}}.toSet())
     }
-    fun write(c:Context,uid:String,s:NeroStudioSettings){
+    fun write(c:Context,uid:String,s:NeroStudioSettings,applyTheme:Boolean=false){
         require(active(uid))
         val k=PlayerAppearanceStore.key(uid)+":"
-        PlayerAppearanceStore.prefs(c).edit().putBoolean(k+"global",s.global).putBoolean(k+"eco",s.eco)
+        val edit=PlayerAppearanceStore.prefs(c).edit().putBoolean(k+"global",s.global).putBoolean(k+"eco",s.eco)
             .putBoolean(k+"atmosphere",s.atmosphere).putBoolean(k+"bars",s.bars)
             .putLong(k+"primary",neroStudioColor(s.customPrimary,0xFFD4AF37)).putLong(k+"secondary",neroStudioColor(s.customSecondary,0xFF00E5FF))
-            .putStringSet(k+"favorites",s.favorites.toSet()).apply()
+            .putStringSet(k+"favorites",s.favorites.toSet())
+        if(applyTheme)edit.putString(PlayerAppearanceStore.key(uid),s.theme.name)
+        edit.apply()
     }
 }
 @Composable internal fun rememberNeroStudioSettings(theme:NeroPlayerTheme):NeroStudioSettings{
@@ -106,6 +108,9 @@ internal fun neroStudioThemes(category:NeroStudioCategory,favorites:Set<String>)
     var selected by remember(uid){mutableStateOf(effectivePlayerTheme(PlayerAppearanceStore.read(context,uid),true))}
     var config by remember(uid){mutableStateOf(NeroStudioStore.read(context,uid,selected))}
     var preview by remember(uid){mutableStateOf(selected)}
+    var draftPrimary by remember(uid){mutableLongStateOf(config.customPrimary)}
+    var draftSecondary by remember(uid){mutableLongStateOf(config.customSecondary)}
+    val previewConfig=config.copy(customPrimary=draftPrimary,customSecondary=draftSecondary)
     var category by remember(uid){mutableStateOf(NeroStudioCategory.ALL)}
     var busy by remember(uid){mutableStateOf(false)}
     var notice by remember(uid){mutableStateOf<String?>(null)}
@@ -125,7 +130,7 @@ internal fun neroStudioThemes(category:NeroStudioCategory,favorites:Set<String>)
     choices.chunked(2).forEach{pair->
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
             pair.forEach{theme->
-                val colors=config.palette(theme)
+                val colors=previewConfig.palette(theme)
                 Card(onClick={preview=theme;notice=null},enabled=enabled&&!busy,modifier=Modifier.weight(1f).border(if(preview==theme)2.dp else 1.dp,Color(colors.primary).copy(alpha=if(preview==theme)1f else .45f),RoundedCornerShape(14.dp)),shape=RoundedCornerShape(14.dp),colors=CardDefaults.cardColors(containerColor=Color(colors.panel))){
                     Column(Modifier.padding(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
@@ -149,7 +154,7 @@ internal fun neroStudioThemes(category:NeroStudioCategory,favorites:Set<String>)
     }
     HorizontalDivider()
     Text("Prévia · "+preview.label,fontWeight=FontWeight.Bold)
-    val palette=config.palette(preview)
+    val palette=previewConfig.palette(preview)
     Column(Modifier.fillMaxWidth().background(Color(palette.background),RoundedCornerShape(16.dp)).border(1.dp,Color(palette.primary),RoundedCornerShape(16.dp)).padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
         Text("NERO MUSIC",color=Color(palette.primary),fontWeight=FontWeight.Bold)
         Text(preview.description,color=Color.White,fontSize=12.sp)
@@ -164,20 +169,21 @@ internal fun neroStudioThemes(category:NeroStudioCategory,favorites:Set<String>)
     }
     if(preview==NeroPlayerTheme.CUSTOM){
         Text("Cor principal",style=MaterialTheme.typography.labelMedium)
-        NeroStudioSwatches(config.customPrimary){color->save(config.copy(customPrimary=color))}
+        NeroStudioSwatches(draftPrimary){color->draftPrimary=color}
         Text("Cor secundária",style=MaterialTheme.typography.labelMedium)
-        NeroStudioSwatches(config.customSecondary){color->save(config.copy(customSecondary=color))}
+        NeroStudioSwatches(draftSecondary){color->draftSecondary=color}
         Text("As cores personalizadas só são aplicadas com Premium.",style=MaterialTheme.typography.bodySmall)
     }
     if(preview==NeroPlayerTheme.CHAMELEON)Text("A prévia é ilustrativa; a cor real vem da capa atual, somente no player.",style=MaterialTheme.typography.bodySmall)
     Button(enabled=enabled&&!busy,onClick={
         if(active()){
             val requested=preview
+            val next=if(requested==NeroPlayerTheme.CUSTOM)config.copy(theme=requested,customPrimary=draftPrimary,customSecondary=draftSecondary)else config.copy(theme=requested)
             busy=true;notice=null
             scope.launch{
                 try{
                     if(requested.free||verifiedPremium(context,uid)){
-                        if(active()){PlayerAppearanceStore.write(context,uid,requested);selected=requested;notice="Tema salvo neste aparelho."}
+                        if(active()){NeroStudioStore.write(context,uid,next,applyTheme=true);config=next;selected=requested;notice="Tema salvo neste aparelho."}
                     }else notice="Tema exclusivo: Premium ativo necessário. Os temas gratuitos continuam disponíveis."
                 }catch(e:CancellationException){throw e}catch(_:Exception){notice="Não foi possível aplicar o tema."}
                 finally{busy=false}
