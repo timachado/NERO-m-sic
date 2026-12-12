@@ -107,8 +107,9 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             val appearance=rememberNeroPlayerTheme()
-            CompositionLocalProvider(LocalNeroTheme provides appearance){
-                MaterialTheme(colorScheme=appearance.scheme()){ NeroApp(incomingShare,shareRevision,onShareClosed={incomingShare=null},incomingExternal=incomingExternal,onExternalClosed={incomingExternal=null},pipMode=pipMode,pipSupported=packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE),onPip={enterClipPip()}) }
+            val studio=rememberNeroStudioSettings(appearance)
+            CompositionLocalProvider(LocalNeroTheme provides studio.globalTheme,LocalNeroStudioSettings provides studio){
+                MaterialTheme(colorScheme=studio.palette(studio.globalTheme).scheme()){ NeroApp(incomingShare,shareRevision,onShareClosed={incomingShare=null},incomingExternal=incomingExternal,onExternalClosed={incomingExternal=null},pipMode=pipMode,pipSupported=packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE),onPip={enterClipPip()}) }
             }
         }
     }

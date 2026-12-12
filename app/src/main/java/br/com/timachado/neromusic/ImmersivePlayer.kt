@@ -62,10 +62,13 @@ internal fun ImmersivePlayer(
         FullscreenClip(videoPlayer,title,artist,position,duration,playing,videoQuality,error,onVideoQuality,onSeek,onPlayPause,onPrevious,onNext,onClose={fullscreen=false},onAudio={fullscreen=false;onVideoToggle()},pipSupported=pipSupported,onPip=onPip,favorite=favorite,canFavorite=canSave,onFavorite=onFavorite,fullControls=fullControls,nextAvailable=nextAvailable,expectedMediaId=mediaId)
         return
     }
-    val appearance=LocalNeroTheme.current
-    val neon=Color(appearance.primary)
-    val aqua=Color(appearance.secondary)
-    val panel=Color(appearance.panel)
+    val studio=LocalNeroStudioSettings.current
+    val appearance=studio.theme
+    val tones=rememberPlayerTones(track,remoteCover)
+    val palette=studio.palette(tone=tones)
+    val neon=Color(palette.primary)
+    val aqua=Color(palette.secondary)
+    val panel=Color(palette.panel)
     val deadline by NeroSleepTimer.deadline.collectAsState()
     var remaining by remember(deadline){mutableLongStateOf((deadline?.minus(SystemClock.elapsedRealtime())?:0L).coerceAtLeast(0))}
     var showTimer by remember{mutableStateOf(false)}
@@ -148,9 +151,9 @@ internal fun ImmersivePlayer(
             }
         },confirmButton={TextButton(onClick={showTimer=false}){Text("Fechar")}},
         dismissButton={if(deadline!=null)TextButton(onClick={NeroSleepTimer.cancel();showTimer=false}){Text("Cancelar timer")}})
-    val tones=rememberPlayerTones(track,remoteCover)
-    BoxWithConstraints(modifier.fillMaxSize().background(Color(appearance.background))){
-        NeroAuroraBackdrop(if(appearance==NeroPlayerTheme.AURORA)tones else androidx.compose.ui.graphics.lerp(panel,aqua,.24f),playing&&!videoMode,Modifier.matchParentSize(),primary=neon,secondary=aqua)
+    MaterialTheme(colorScheme=palette.scheme()){
+    BoxWithConstraints(modifier.fillMaxSize().background(Color(palette.background))){
+        if(studio.showAtmosphere)NeroAuroraBackdrop(if(appearance==NeroPlayerTheme.AURORA||appearance==NeroPlayerTheme.CHAMELEON)tones else androidx.compose.ui.graphics.lerp(panel,aqua,.24f),playing&&!videoMode,Modifier.matchParentSize(),primary=neon,secondary=aqua)
         val compact=maxHeight<780.dp
         val narrowControls=maxWidth<380.dp
         val coverSize=minOf(maxWidth-36.dp,480.dp).coerceAtLeast(1.dp)
@@ -199,7 +202,7 @@ internal fun ImmersivePlayer(
                     val shape=RoundedCornerShape(50)
                     val outline=if(selected)neon else aqua.copy(alpha=.7f)
                     Row(Modifier.height(40.dp).widthIn(min=108.dp).clip(shape)
-                        .background(if(selected)Brush.horizontalGradient(listOf(neon,aqua))else Brush.horizontalGradient(listOf(panel,Color(appearance.background))))
+                        .background(if(selected)Brush.horizontalGradient(listOf(neon,aqua))else Brush.horizontalGradient(listOf(panel,Color(palette.background))))
                         .border(1.dp,outline,shape).clickable(enabled=ready&&!selected){onVideoToggle()}.padding(horizontal=12.dp),
                         horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){
                         Icon(if(video)Icons.Default.OndemandVideo else Icons.Default.MusicNote,null,tint=if(selected)Color.Black else neon,modifier=Modifier.size(20.dp))
@@ -238,7 +241,7 @@ internal fun ImmersivePlayer(
                 FilledTonalIconButton(onClick=onLyrics,enabled=ready&&title.isNotBlank()){Icon(Icons.Default.Lyrics,"Letras",tint=aqua)}
             }
             Column(Modifier.fillMaxWidth()){
-                if(!videoMode)NeroMotionBars(playing,Modifier.fillMaxWidth().height(20.dp),primary=neon,secondary=aqua)
+                if(!videoMode&&studio.showBars)NeroMotionBars(playing,Modifier.fillMaxWidth().height(20.dp),primary=neon,secondary=aqua)
                 Slider(modifier=Modifier.fillMaxWidth().height(32.dp),value=seekPreview?:if(duration>0)(position.toFloat()/duration).coerceIn(0f,1f)else 0f,
                     onValueChange={seekPreview=it},onValueChangeFinished={
                         seekPreview?.let{if(duration>0)onSeek((it*duration).toLong())};seekPreview=null
@@ -317,5 +320,6 @@ internal fun ImmersivePlayer(
                 PlayerContextShelf(shareRef,artist,origin,ready,onOpenAlbum,onExploreArtist,onRelatedQueue)
             }
         }
+    }
     }
 }

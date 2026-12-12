@@ -148,7 +148,7 @@ internal fun PlansScreen(onBack:()->Unit,modifier:Modifier=Modifier,canPlayToget
                     Column(Modifier.weight(1f)){
                         Text(theme.label,color=Color(theme.primary),fontWeight=FontWeight.Medium)
                         Text(theme.description,fontSize=12.sp,color=Color.LightGray)
-                        Text(if(theme==NeroPlayerTheme.AURORA)"Free" else "Premium",fontSize=11.sp,color=Color.LightGray)
+                        Text(if(theme.free)"Free" else "Premium",fontSize=11.sp,color=Color.LightGray)
                     }
                 }
             }
