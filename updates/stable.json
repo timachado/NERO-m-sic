@@ -2,10 +2,10 @@
   "applicationId": "br.com.timachado.neromusic",
   "channel": "stable",
   "published": true,
-  "versionCode": 260,
-  "versionName": "1.4.19",
-  "downloadUrl": "https://github.com/timachado/NERO-m-sic/releases/download/v1.4.19/NERO-Music.apk",
-  "sha256": "738be1a73342034458e75a8706aa5349379fa8dbb11c6ae1371d51b788ab047c",
-  "publishedAt": "2026-12-10T12:23:58Z",
-  "releaseNotes": "• NERO Adaptive Intelligence: atualização diária dos estilos e artistas em destaque, com referência semanal para estabilizar as preferências musicais.\n• Aprendizado opcional pelo tempo ouvido neste aparelho: pesos de 50%, 30% e 20% nas três faixas de recência dos últimos 30 dias; referência semanal combinada com pontuação diária. Biblioteca e sinais explícitos preservados.\n• Recomendações renovadas após seis horas com a home ativa ou no retorno quando expiradas; atualização manual disponível. Sem processamento permanente em segundo plano ou novas APIs.\n• Smart Focus, Autoplay inteligente por gênero, controles de 10 segundos, privacidade e demais recursos preservados. Sem alterações de planos ou preços.\n"
+  "versionCode": 261,
+  "versionName": "1.4.20",
+  "downloadUrl": "https://github.com/timachado/NERO-m-sic/releases/download/v1.4.20/NERO-Music.apk",
+  "sha256": "af5bc48f0f50ae6b84a62d6002777629e15eab802dec848b72b61be192c240de",
+  "publishedAt": "2026-12-12T08:32:52Z",
+  "releaseNotes": "• NERO Studio 2.0 — Signature Edition: 16 temas fixos e dois modos de personalização; os sete temas originais preservados. Obsidian Gold, preto absoluto e dourado, é o destaque da coleção.\n• Novos temas Emerald Beat, Cyber Neon, Silver Titanium, Sunset Flow, Crimson Blood, Royal Sapphire, Phantom AMOLED e Rose Diamond. Aurora Neon, Phantom AMOLED e Sunset Flow disponíveis no Free autenticado; demais temas Premium.\n• Chameleon adapta as cores do player à capa; Custom permite escolher cores principal e secundária. Novo seletor em grade, categorias, favoritos e prévia antes de aplicar.\n• Tema global ou somente player, iluminação ambiente, ondas decorativas e modo econômico. Sem captura de áudio ou novas permissões. Visualizador de áudio real não incluído.\n• Adaptive Intelligence, Smart Focus, autoplay por gênero, controles de 10 segundos e demais recursos preservados. Sem aumento de preço.\n"
 }
