@@ -103,7 +103,7 @@ internal object NativeMusicCatalog{
                 stream.isUrl&&!stream.isVideoOnly&&stream.format==MediaFormat.MPEG_4&&stream.deliveryMethod==DeliveryMethod.PROGRESSIVE_HTTP&&
                     uri.scheme=="https"&&(uri.host=="googlevideo.com"||uri.host?.endsWith(".googlevideo.com")==true)
             }.let{rows->val cap=if(quality==0)720 else quality;rows.filter{it.height in 1..cap}.maxByOrNull{it.height}}
-                ?:error("Vídeo compatível indisponível")
+                ?:throw NeroCompatibleVideoUnavailable()
             MediaItem.Builder().setMediaId("youtube:"+hit.id).setUri(stream.content).build()
         }
     }

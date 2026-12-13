@@ -94,8 +94,19 @@ class PlaybackService : MediaLibraryService() {
             eq?.attach(player.audioSessionId)
         }
         replaySampler=NeroReplaySampler(applicationContext,player,timerScope)
+        NeroVideoDiagnostics.clear()
         player.addListener(object:Player.Listener{
+            override fun onEvents(p:Player,events:Player.Events){
+                val item=p.currentMediaItem
+                val diagnostic=NeroVideoDiagnostics.current.value
+                if(diagnostic!=null&&(item==null||item.mediaId!=diagnostic.mediaId||!item.isNeroVideo()||item.videoQuality()!=diagnostic.quality||p.playbackState==Player.STATE_READY)){
+                    NeroVideoDiagnostics.clear()
+                }
+            }
             override fun onPlayerError(error:androidx.media3.common.PlaybackException){
+                val item=player.currentMediaItem
+                if(item!=null&&item.isNeroVideo())NeroVideoDiagnostics.record(item.mediaId,item.videoQuality(),error)
+                else NeroVideoDiagnostics.clear()
                 synchronized(resolved){resolved.clear()}
                 if(BuildConfig.NERO_TV_EXPERIMENT)NeroWebVideoCaster.clearSources()
                 // Do not log URLs, credentials, titles or identifiers.

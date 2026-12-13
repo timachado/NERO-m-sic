@@ -56,6 +56,8 @@ internal fun NativeVideoSurface(player:Player,modifier:Modifier=Modifier){
 // Observe actual player state; playWhenReady alone is not evidence of playback.
 @Composable
 internal fun NeroVideoRecovery(player:Player,expectedId:String,quality:Int,onAudio:()->Unit){
+    val diagnostic by NeroVideoDiagnostics.current.collectAsState()
+    val detail=diagnostic?.takeIf{it.mediaId==expectedId&&it.quality==quality}
     var state by remember(player){mutableIntStateOf(player.playbackState)}
     var matches by remember(player,expectedId,quality){mutableStateOf(false)}
     var attempt by remember(player,expectedId,quality){mutableIntStateOf(0)}
@@ -78,7 +80,12 @@ internal fun NeroVideoRecovery(player:Player,expectedId:String,quality:Int,onAud
     if(!matches)return
     if(state==Player.STATE_BUFFERING||state==Player.STATE_IDLE){
         Column(Modifier.fillMaxWidth().padding(horizontal=8.dp),horizontalAlignment=Alignment.CenterHorizontally){
-            Text(if(state==Player.STATE_IDLE)"Não foi possível iniciar o vídeo." else if(stalled)"O vídeo está demorando para carregar." else "Carregando vídeo…",style=MaterialTheme.typography.bodySmall,color=Color.LightGray)
+            Text(if(state==Player.STATE_IDLE)detail?.reason?.label?:"Não foi possível iniciar o vídeo." else if(stalled)"O vídeo está demorando para carregar." else "Carregando vídeo…",style=MaterialTheme.typography.bodySmall,color=Color.LightGray)
+            if(state==Player.STATE_IDLE&&detail!=null){
+                Text("Diagnóstico: "+detail.report,style=MaterialTheme.typography.labelSmall,color=Color.LightGray)
+            }else if(stalled){
+                Text("Diagnóstico: VIDEO_BUFFER_TIMEOUT",style=MaterialTheme.typography.labelSmall,color=Color.LightGray)
+            }
             if(stalled||state==Player.STATE_IDLE){
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     TextButton(onClick={attempt++;retryNeroVideo(player,expectedId,quality)}){Text("Tentar novamente")}
