@@ -11,8 +11,8 @@ android {
         applicationId = "br.com.timachado.neromusic"
         minSdk = 26
         targetSdk = 35
-        versionCode = 271
-        versionName = "1.4.30"
+        versionCode = 272
+        versionName = "1.4.31"
         buildConfigField("boolean", "FULL_FEATURES", "true")
         // TV casting remains on experiment/nero-tv-build-197, not in commercial builds.
         buildConfigField("boolean", "NERO_TV_EXPERIMENT", "false")

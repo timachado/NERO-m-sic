@@ -63,9 +63,11 @@ internal fun ImmersivePlayer(
     var clipOpen by remember(mediaId){mutableStateOf(false)}
     var clipDismissed by remember(mediaId){mutableStateOf(false)}
     var clipStartsWithOriginal by remember(mediaId){mutableStateOf(false)}
+    var clipWasPlaying by remember(mediaId){mutableStateOf(false)}
     fun openDedicatedClip(original:Boolean){
         val p=videoPlayer?:return
         if(!clipAllowed||p.currentMediaItem?.mediaId!=mediaId||!p.isCommandAvailable(Player.COMMAND_PLAY_PAUSE))return
+        clipWasPlaying=p.playWhenReady
         p.pause()
         fullscreen=false
         clipStartsWithOriginal=original
@@ -79,12 +81,16 @@ internal fun ImmersivePlayer(
         val clipStudio=LocalNeroStudioSettings.current
         MaterialTheme(colorScheme=clipStudio.palette().scheme()){
             NeroInlineOfficialPlayer(videoPlayer,mediaId,clipId,title,artist,modifier,
-                startWithOriginal=clipStartsWithOriginal,
+                startWithOriginal=clipStartsWithOriginal,expectedDurationSeconds=(duration/1000L).coerceAtLeast(0L),
                 onClose={
                     clipOpen=false
                     clipDismissed=true
-                    if(videoMode&&videoPlayer.currentMediaItem?.mediaId==mediaId)onVideoToggle()
-                })
+                    if(videoPlayer.currentMediaItem?.mediaId==mediaId){
+                        if(videoMode)onVideoToggle()
+                        else if(clipWasPlaying&&videoPlayer.isCommandAvailable(Player.COMMAND_PLAY_PAUSE))videoPlayer.play()
+                    }
+                },
+                onInterrupted={clipOpen=false;clipDismissed=true})
         }
         return
     }
