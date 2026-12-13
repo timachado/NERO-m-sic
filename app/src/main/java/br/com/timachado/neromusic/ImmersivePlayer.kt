@@ -58,6 +58,18 @@ internal fun ImmersivePlayer(
     val premiumOffer=LocalNeroPremiumOffer.current
     var fullscreen by rememberSaveable{mutableStateOf(false)}
     LaunchedEffect(videoMode){if(!videoMode)fullscreen=false}
+    // Recover failed YouTube clips inside NERO instead of launching an external application.
+    val embeddedId=mediaId.takeIf{it.startsWith("youtube:")}
+        ?.removePrefix("youtube:")?.takeIf{Regex("[A-Za-z0-9_-]{11}").matches(it)}
+    var embeddedDismissed by rememberSaveable(mediaId,videoMode){mutableStateOf(false)}
+    LaunchedEffect(error){if(error==null)embeddedDismissed=false}
+    if(videoMode&&error!=null&&embeddedId!=null&&!embeddedDismissed){
+        LaunchedEffect(embeddedId,videoPlayer){
+            videoPlayer?.let{p->if(p.isCommandAvailable(Player.COMMAND_PLAY_PAUSE))p.pause()}
+        }
+        YouTubePlayerScreen(YouTubeHit(embeddedId,title,artist),onBack={embeddedDismissed=true;fullscreen=false})
+        return
+    }
     if(fullscreen&&videoMode&&videoPlayer!=null){
         FullscreenClip(videoPlayer,title,artist,position,duration,playing,videoQuality,error,onVideoQuality,onSeek,onPlayPause,onPrevious,onNext,onClose={fullscreen=false},onAudio={fullscreen=false;onVideoToggle()},pipSupported=pipSupported,onPip=onPip,favorite=favorite,canFavorite=canSave,onFavorite=onFavorite,fullControls=fullControls,nextAvailable=nextAvailable,expectedMediaId=mediaId)
         return
@@ -313,6 +325,7 @@ internal fun ImmersivePlayer(
             error?.let{
                 Text(if(videoMode)"Vídeo indisponível. Tente novamente ou volte à música." else "Não foi possível tocar esta música. Tente novamente.",color=MaterialTheme.colorScheme.error)
                 OutlinedButton(enabled=ready,onClick=onRetry,modifier=Modifier.fillMaxWidth()){Text("Tentar novamente")}
+                if(videoMode&&embeddedId!=null)OutlinedButton(onClick={embeddedDismissed=false},modifier=Modifier.fillMaxWidth()){Text("Abrir player incorporado")}
                 if(videoMode)OutlinedButton(onClick=onVideoToggle){Text("Voltar para música")}
             }
             if(mediaId.isNotBlank()){
