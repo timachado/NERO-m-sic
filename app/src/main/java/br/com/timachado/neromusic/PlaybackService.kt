@@ -68,7 +68,7 @@ class PlaybackService : MediaLibraryService() {
                 val video=uri.host=="video"
                 val videoAudio=uri.host=="video-audio"
                 val quality=if(video||videoAudio)uri.getQueryParameter("quality")?.toIntOrNull()?.takeIf{it in listOf(0,360,480,720,1080)}?:0 else 0
-                if((video||videoAudio)&&!BuildConfig.NERO_TV_EXPERIMENT){
+                if((video||videoAudio)&&uri.getQueryParameter("split")=="1"&&!BuildConfig.NERO_TV_EXPERIMENT){
                     val pair=try{videoPair(id,quality)}catch(e:Exception){throw IOException("Não foi possível carregar o vídeo",e)}
                     spec.withUri(Uri.parse(if(videoAudio)pair.audio else pair.video))
                 }else{
@@ -95,7 +95,7 @@ class PlaybackService : MediaLibraryService() {
         val nativeFactory=object:MediaSource.Factory by defaultFactory{
             override fun createMediaSource(mediaItem:MediaItem):MediaSource{
                 val uri=mediaItem.localConfiguration?.uri
-                if(BuildConfig.NERO_TV_EXPERIMENT||uri==null||uri.scheme!="nero-music"||uri.host!="video")
+                if(BuildConfig.NERO_TV_EXPERIMENT||uri==null||uri.scheme!="nero-music"||uri.host!="video"||uri.getQueryParameter("split")!="1")
                     return defaultFactory.createMediaSource(mediaItem)
                 val audioUri=uri.buildUpon().authority("video-audio").build()
                 val audioItem=mediaItem.buildUpon().setUri(audioUri).build()
@@ -147,6 +147,31 @@ class PlaybackService : MediaLibraryService() {
                 synchronized(resolved){resolved.clear()}
                 timerScope.launch(Dispatchers.IO){synchronized(videoPairs){videoPairs.clear()}}
                 if(BuildConfig.NERO_TV_EXPERIMENT)NeroWebVideoCaster.clearSources()
+                // Restore the original single-source native path. Retry once with
+                // separated tracks only when the source lacks a combined format.
+                val uri=item?.localConfiguration?.uri
+                val missingCombined=generateSequence<Throwable>(error){it.cause}.take(12).any{it is NeroCompatibleVideoUnavailable}
+                if(!BuildConfig.NERO_TV_EXPERIMENT&&item!=null&&item.isNeroVideo()&&uri!=null&&
+                    uri.scheme=="nero-music"&&uri.host=="video"&&
+                    neroNativeSplitFallbackAllowed(missingCombined,uri.getQueryParameter("split")=="1",player.playWhenReady)&&
+                    !TogetherFollowerPlayback.owns(player)){
+                    val index=player.currentMediaItemIndex
+                    val position=player.currentPosition.coerceAtLeast(0L)
+                    timerScope.launch{
+                        // Never re-enter the player from its error callback.
+                        delay(1L)
+                        if(player.currentMediaItem!=item||player.currentMediaItemIndex!=index||
+                            player.playerError!==error||!player.playWhenReady||TogetherFollowerPlayback.owns(player)||
+                            index !in 0 until player.mediaItemCount)return@launch
+                        val replacement=item.buildUpon().setUri(uri.buildUpon().appendQueryParameter("split","1").build()).build()
+                        val queue=(0 until player.mediaItemCount).map{if(it==index)replacement else player.getMediaItemAt(it)}
+                        NeroVideoDiagnostics.clear()
+                        player.stop()
+                        player.setMediaItems(queue,index,position)
+                        player.prepare()
+                        player.playWhenReady=true
+                    }
+                }
                 // Do not log URLs, credentials, titles or identifiers.
                 android.util.Log.w("NeroPlayback", "Playback error: "+error.errorCodeName+" / "+error.cause?.javaClass?.simpleName)
             }

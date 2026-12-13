@@ -1,0 +1,3 @@
+# Build 273 — restaurar player original
+
+Base 272; restaura ImmersivePlayer nativo da 270 (mesma interface original de música/vídeo, com diagnóstico), remove a implementação incorporada e seus testes; mantém demais funções e dependências. A fonte combinada MP4 é novamente a primeira opção, como na 261. Apenas quando faltar formato combinado, tenta uma vez o mecanismo separado da 270, mantendo fila, posição e mesmo ID, sem abrir WebView, buscar outro clipe ou trocar a faixa. Não tenta contornar bloqueios. A causa dos vídeos que exibem imagem estática ainda não foi comprovada: a origem pode fornecer somente essa imagem ou não disponibilizar vídeo compatível. Teste físico obrigatório. Sem publicação comercial.

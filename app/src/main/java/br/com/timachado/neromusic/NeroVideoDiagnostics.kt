@@ -42,3 +42,7 @@ internal object NeroVideoDiagnostics{
         state.value=NeroVideoDiagnostic(id,quality,neroVideoFailure(error.errorCode,noFormat,http,network),error.errorCode,http)
     }
 }
+
+// Only one native fallback, while the selected video still has explicit play intent.
+internal fun neroNativeSplitFallbackAllowed(missingCombined:Boolean,alreadySplit:Boolean,playRequested:Boolean):Boolean =
+    missingCombined&&!alreadySplit&&playRequested
