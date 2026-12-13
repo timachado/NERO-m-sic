@@ -29,6 +29,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.media3.common.Player
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
 
 // Local HTML with app identity as base URL, as documented by YouTube.
 // Official IFrame events are rendered as text locally; no JS-to-native bridge.
@@ -70,15 +72,37 @@ function onYouTubeIframeAPIReady(){
 """.trimIndent()
 }
 
+// The catalog's song and clip can have different IDs. Never silently replace a song.
+internal fun neroClipSearchQuery(title:String,artist:String):String =
+    listOf(title.trim().take(65),artist.trim().removeSuffix(" - Topic").take(34))
+        .filter{it.isNotBlank()}.joinToString(" ").take(100)
+
 @SuppressLint("SetJavaScriptEnabled")
-@Composable internal fun NeroInlineOfficialPlayer(player:Player,mediaId:String,id:String,title:String,artist:String,modifier:Modifier=Modifier,onClose:()->Unit,onNative:()->Unit){
+@Composable internal fun NeroInlineOfficialPlayer(player:Player,mediaId:String,id:String,title:String,artist:String,modifier:Modifier=Modifier,startWithOriginal:Boolean=false,onClose:()->Unit){
     val owner=LocalLifecycleOwner.current
     val close by rememberUpdatedState(onClose)
-    val html=remember(id){neroInlineVideoHtml(id)}
+    var selected by remember(id){mutableStateOf<NativeMusicHit?>(if(startWithOriginal)NativeMusicHit(id,title,artist,0L)else null)}
+    val selectedId=selected?.id
+    val html=remember(selectedId){selectedId?.let(::neroInlineVideoHtml)}
+    var candidates by remember(id){mutableStateOf(emptyList<NativeMusicHit>())}
+    var searching by remember(id){mutableStateOf(true)}
+    var searchFailed by remember(id){mutableStateOf(false)}
+    var searchAttempt by remember(id){mutableIntStateOf(0)}
+    LaunchedEffect(id,title,artist,searchAttempt){
+        searching=true
+        searchFailed=false
+        val query=neroClipSearchQuery(title,artist)
+        try{
+            val result=if(query.length<3)emptyList() else withTimeoutOrNull(20000L){NativeMusicCatalog.searchVideos(query)}
+            candidates=result.orEmpty().filter{it.id!=id}.distinctBy{it.id}.take(8)
+            searchFailed=result==null
+        }catch(e:CancellationException){throw e}catch(_:Exception){candidates=emptyList();searchFailed=true}
+        finally{searching=false}
+    }
     var paused by remember(player,mediaId){mutableStateOf(!player.playWhenReady&&!player.isPlaying&&player.currentMediaItem?.mediaId==mediaId)}
     var entered by remember(player,mediaId){mutableStateOf(false)}
-    var failed by remember(id){mutableStateOf(false)}
-    var attempt by remember(id){mutableIntStateOf(0)}
+    var failed by remember(selectedId){mutableStateOf(false)}
+    var attempt by remember(selectedId){mutableIntStateOf(0)}
     var foreground by remember(owner){mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))}
     DisposableEffect(player,mediaId){
         fun refresh(){
@@ -114,13 +138,14 @@ function onYouTubeIframeAPIReady(){
             Spacer(Modifier.width(8.dp))
             FilterChip(selected=true,onClick={},label={Text("Vídeo")},leadingIcon={Icon(Icons.Default.OndemandVideo,null)})
         }
-        Text(title,style=MaterialTheme.typography.titleMedium)
-        Text(displayArtistName(artist),color=MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("Vídeo · player oficial do YouTube",color=MaterialTheme.colorScheme.primary)
+        Text("NERO Video",style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.primary)
+        Text(selected?.title?:title,style=MaterialTheme.typography.titleMedium)
+        Text(displayArtistName(selected?.artist?:artist),color=MaterialTheme.colorScheme.onSurfaceVariant)
         if(!paused&&!failed){LinearProgressIndicator(Modifier.fillMaxWidth());Text("Pausando o áudio do NERO…")}
-        else if(failed||html==null){Text("Não foi possível iniciar o vídeo dentro do NERO. Tente recarregar ou volte para música.",color=MaterialTheme.colorScheme.error)}
+        else if(selectedId==null){Text("Escolha um videoclipe. A versão de áudio pode conter apenas a capa.",style=MaterialTheme.typography.bodyMedium)}
+        else if(failed||html==null){Text("Não foi possível iniciar o vídeo dentro do NERO. Tente recarregar ou escolha outro resultado.",color=MaterialTheme.colorScheme.error)}
         else if(foreground){
-            key(id,attempt){
+            key(selectedId,attempt){
                 AndroidView(
                     factory={ctx->WebView(ctx).apply{
                         setBackgroundColor(android.graphics.Color.BLACK)
@@ -153,8 +178,22 @@ function onYouTubeIframeAPIReady(){
                 )
             }
         }
-        OutlinedButton(onClick={failed=false;attempt++},enabled=paused,modifier=Modifier.fillMaxWidth()){Text("Recarregar vídeo")}
-        TextButton(onClick=onNative,modifier=Modifier.fillMaxWidth()){Text("Usar player nativo do NERO")}
-        Text("A reprodução permanece nesta tela. Se a origem bloquear a incorporação, o NERO informa o erro sem redirecionar você.",style=MaterialTheme.typography.bodySmall)
+        if(selectedId!=null){
+            OutlinedButton(onClick={failed=false;attempt++},enabled=paused,modifier=Modifier.fillMaxWidth()){Text("Recarregar vídeo")}
+            TextButton(onClick={selected=null},modifier=Modifier.fillMaxWidth()){Text("Escolher outro videoclipe")}
+        }else{
+            Text("Clipes relacionados",style=MaterialTheme.typography.titleMedium)
+            if(searching){LinearProgressIndicator(Modifier.fillMaxWidth());Text("Buscando videoclipes…")}
+            else if(searchFailed){Text("A busca não respondeu.");TextButton(onClick={searchAttempt++}){Text("Tentar novamente")}}
+            else if(candidates.isEmpty())Text("Nenhum outro clipe encontrado.")
+            candidates.forEach{hit->
+                OutlinedButton(onClick={selected=hit},enabled=paused,modifier=Modifier.fillMaxWidth()){
+                    Column(Modifier.weight(1f)){Text(hit.title);Text(displayArtistName(hit.artist),style=MaterialTheme.typography.bodySmall)}
+                    Icon(Icons.Default.OndemandVideo,null)
+                }
+            }
+            OutlinedButton(onClick={selected=NativeMusicHit(id,title,artist,0L)},enabled=paused,modifier=Modifier.fillMaxWidth()){Text("Reproduzir a versão atual")}
+        }
+        Text("Reprodução incorporada do YouTube, dentro do NERO. Resultados podem ser versões diferentes; alguns vídeos não permitem incorporação.",style=MaterialTheme.typography.bodySmall)
     }
 }

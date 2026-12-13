@@ -57,7 +57,38 @@ internal fun ImmersivePlayer(
     val fullControls=premiumSignal&&NeroPlaybackAccess.allowed()
     val premiumOffer=LocalNeroPremiumOffer.current
     var fullscreen by rememberSaveable{mutableStateOf(false)}
+    val clipId=neroOfficialVideoId(mediaId)
+    val clipDeadline by NeroSleepTimer.deadline.collectAsState()
+    val clipAllowed=clipId!=null&&videoPlayer!=null&&clipDeadline==null&&!TogetherFollowerPlayback.ownsCurrentMedia(mediaId)
+    var clipOpen by remember(mediaId){mutableStateOf(false)}
+    var clipDismissed by remember(mediaId){mutableStateOf(false)}
+    var clipStartsWithOriginal by remember(mediaId){mutableStateOf(false)}
+    fun openDedicatedClip(original:Boolean){
+        val p=videoPlayer?:return
+        if(!clipAllowed||p.currentMediaItem?.mediaId!=mediaId||!p.isCommandAvailable(Player.COMMAND_PLAY_PAUSE))return
+        p.pause()
+        fullscreen=false
+        clipStartsWithOriginal=original
+        clipOpen=true
+    }
+    LaunchedEffect(mediaId,videoMode,clipAllowed,clipDismissed){
+        if(videoMode&&clipAllowed&&!clipDismissed)openDedicatedClip(true)
+    }
     LaunchedEffect(videoMode){if(!videoMode)fullscreen=false}
+    if(clipOpen&&clipAllowed&&clipId!=null&&videoPlayer!=null){
+        val clipStudio=LocalNeroStudioSettings.current
+        MaterialTheme(colorScheme=clipStudio.palette().scheme()){
+            NeroInlineOfficialPlayer(videoPlayer,mediaId,clipId,title,artist,modifier,
+                startWithOriginal=clipStartsWithOriginal,
+                onClose={
+                    clipOpen=false
+                    clipDismissed=true
+                    if(videoMode&&videoPlayer.currentMediaItem?.mediaId==mediaId)onVideoToggle()
+                })
+        }
+        return
+    }
+    LaunchedEffect(clipAllowed){if(!clipAllowed)clipOpen=false}
     if(fullscreen&&videoMode&&videoPlayer!=null){
         FullscreenClip(videoPlayer,title,artist,position,duration,playing,videoQuality,error,onVideoQuality,onSeek,onPlayPause,onPrevious,onNext,onClose={fullscreen=false},onAudio={fullscreen=false;onVideoToggle()},pipSupported=pipSupported,onPip=onPip,favorite=favorite,canFavorite=canSave,onFavorite=onFavorite,fullControls=fullControls,nextAvailable=nextAvailable,expectedMediaId=mediaId)
         return
@@ -204,7 +235,9 @@ internal fun ImmersivePlayer(
                     val outline=if(selected)neon else aqua.copy(alpha=.7f)
                     Row(Modifier.height(40.dp).widthIn(min=108.dp).clip(shape)
                         .background(if(selected)Brush.horizontalGradient(listOf(neon,aqua))else Brush.horizontalGradient(listOf(panel,Color(palette.background))))
-                        .border(1.dp,outline,shape).clickable(enabled=ready&&!selected){onVideoToggle()}.padding(horizontal=12.dp),
+                        .border(1.dp,outline,shape).clickable(enabled=ready&&(!selected||(video&&clipAllowed))){
+                            if(video&&clipAllowed){clipDismissed=false;openDedicatedClip(videoMode)}else onVideoToggle()
+                        }.padding(horizontal=12.dp),
                         horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){
                         Icon(if(video)Icons.Default.OndemandVideo else Icons.Default.MusicNote,null,tint=if(selected)Color.Black else neon,modifier=Modifier.size(20.dp))
                         Spacer(Modifier.width(6.dp));Text(if(video)"Vídeo" else "Música",color=if(selected)Color.Black else Color.White,fontWeight=FontWeight.Bold,fontSize=14.sp)
