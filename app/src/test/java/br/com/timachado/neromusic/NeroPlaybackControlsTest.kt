@@ -26,4 +26,12 @@ class NeroPlaybackControlsTest{
         assertNull(neroTenSecondTarget(1000L,0L,true))
         assertNull(neroTenSecondTarget(-1L,10000L,false))
     }
+    @Test fun videoRetryNeverTargetsAnotherTrackOrQuality(){
+        assertTrue(neroVideoRetryAllowed("youtube:abcdefghijk","youtube:abcdefghijk",true,0,0,Player.STATE_BUFFERING))
+        assertTrue(neroVideoRetryAllowed("youtube:abcdefghijk","youtube:abcdefghijk",true,360,360,Player.STATE_IDLE))
+        assertFalse(neroVideoRetryAllowed("youtube:abcdefghijk","youtube:abcdefghijl",true,0,0,Player.STATE_BUFFERING))
+        assertFalse(neroVideoRetryAllowed("youtube:abcdefghijk","youtube:abcdefghijk",false,0,0,Player.STATE_BUFFERING))
+        assertFalse(neroVideoRetryAllowed("youtube:abcdefghijk","youtube:abcdefghijk",true,360,720,Player.STATE_BUFFERING))
+        assertFalse(neroVideoRetryAllowed("youtube:abcdefghijk","youtube:abcdefghijk",true,0,0,Player.STATE_READY))
+    }
 }

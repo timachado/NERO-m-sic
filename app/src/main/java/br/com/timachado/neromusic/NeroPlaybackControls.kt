@@ -65,3 +65,18 @@ internal fun neroSeekTenSeconds(player:Player?,expectedId:String,forward:Boolean
     val target=neroTenSecondTarget(player.currentPosition,player.duration,forward)?:return
     if(canNeroSeekTenSeconds(player,expectedId)&&target!=player.currentPosition)player.seekTo(target)
 }
+
+// An explicit retry of a stalled video; never change the selected item or queue.
+internal fun neroVideoRetryAllowed(expectedId:String,currentId:String?,isVideo:Boolean,expectedQuality:Int,currentQuality:Int,state:Int):Boolean =
+    expectedId.isNotBlank()&&expectedId==currentId&&isVideo&&expectedQuality==currentQuality&&state in setOf(Player.STATE_BUFFERING,Player.STATE_IDLE)
+internal fun retryNeroVideo(player:Player,expectedId:String,quality:Int){
+    val item=player.currentMediaItem?:return
+    if(!neroVideoRetryAllowed(expectedId,item.mediaId,item.isNeroVideo(),quality,item.videoQuality(),player.playbackState)||TogetherFollowerPlayback.ownsCurrentMedia(expectedId))return
+    if(!player.isCommandAvailable(Player.COMMAND_PREPARE)||!player.isCommandAvailable(Player.COMMAND_PLAY_PAUSE))return
+    if(player.playbackState==Player.STATE_BUFFERING){
+        if(!player.isCommandAvailable(Player.COMMAND_STOP))return
+        player.stop()
+    }
+    if(player.currentMediaItem?.mediaId!=expectedId||player.currentMediaItem?.isNeroVideo()!=true||player.currentMediaItem?.videoQuality()!=quality)return
+    player.prepare();player.play()
+}

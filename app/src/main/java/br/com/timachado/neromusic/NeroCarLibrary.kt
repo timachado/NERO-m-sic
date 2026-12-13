@@ -71,6 +71,9 @@ internal class NeroCarLibrary(private val context:Context,private val scope:Coro
                         val resume=p.playWhenReady
                         // Replace the timeline atomically at the current item; never ask Free's controller to seek.
                         val queue=(0 until p.mediaItemCount).map{if(it==index)replacement else p.getMediaItemAt(it)}
+                        // Release the previous source/loader before switching between
+                        // audio and video, even when the logical media ID is unchanged.
+                        p.stop()
                         p.setMediaItems(queue,index,position)
                         p.prepare()
                         p.playWhenReady=resume

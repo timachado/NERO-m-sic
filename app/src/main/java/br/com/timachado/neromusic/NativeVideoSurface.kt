@@ -53,6 +53,42 @@ internal fun NativeVideoSurface(player:Player,modifier:Modifier=Modifier){
     )
 }
 
+// Observe actual player state; playWhenReady alone is not evidence of playback.
+@Composable
+internal fun NeroVideoRecovery(player:Player,expectedId:String,quality:Int,onAudio:()->Unit){
+    var state by remember(player){mutableIntStateOf(player.playbackState)}
+    var matches by remember(player,expectedId,quality){mutableStateOf(false)}
+    var attempt by remember(player,expectedId,quality){mutableIntStateOf(0)}
+    DisposableEffect(player,expectedId,quality){
+        fun refresh(){
+            val item=player.currentMediaItem
+            matches=item!=null&&item.mediaId==expectedId&&item.isNeroVideo()&&item.videoQuality()==quality
+            state=player.playbackState
+        }
+        val listener=object:Player.Listener{
+            override fun onEvents(player:Player,events:Player.Events){refresh()}
+        }
+        player.addListener(listener);refresh()
+        onDispose{player.removeListener(listener)}
+    }
+    var stalled by remember(player,expectedId,quality,state,attempt,matches){mutableStateOf(false)}
+    LaunchedEffect(player,expectedId,quality,state,attempt,matches){
+        if(matches&&state==Player.STATE_BUFFERING){delay(25000L);stalled=true}
+    }
+    if(!matches)return
+    if(state==Player.STATE_BUFFERING||state==Player.STATE_IDLE){
+        Column(Modifier.fillMaxWidth().padding(horizontal=8.dp),horizontalAlignment=Alignment.CenterHorizontally){
+            Text(if(state==Player.STATE_IDLE)"Não foi possível iniciar o vídeo." else if(stalled)"O vídeo está demorando para carregar." else "Carregando vídeo…",style=MaterialTheme.typography.bodySmall,color=Color.LightGray)
+            if(stalled||state==Player.STATE_IDLE){
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    TextButton(onClick={attempt++;retryNeroVideo(player,expectedId,quality)}){Text("Tentar novamente")}
+                    TextButton(onClick=onAudio){Text("Voltar para música")}
+                }
+            }
+        }
+    }
+}
+
 private tailrec fun findActivity(context:Context):Activity?=when(context){
     is Activity->context
     is ContextWrapper->if(context.baseContext===context)null else findActivity(context.baseContext)
@@ -109,6 +145,9 @@ internal fun FullscreenClip(player:Player,title:String,artist:String,position:Lo
     Box(Modifier.fillMaxSize().background(Color.Black)){
         NativeVideoSurface(player,Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().clickable(interactionSource=remember{MutableInteractionSource()},indication=null,onClickLabel=if(show)"Ocultar controles" else "Mostrar controles"){if(playing&&error==null){controlsVisible=!controlsVisible;interaction++}else keepControls()})
+        Box(Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal=32.dp)){
+            NeroVideoRecovery(player,expectedMediaId,quality,onAudio)
+        }
         if(show){
         Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(Color.Black.copy(alpha=.65f)).padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){
             IconButton(onClick=onClose){Icon(Icons.Default.FullscreenExit,"Sair da tela cheia")}

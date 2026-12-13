@@ -64,7 +64,8 @@ internal fun ImmersivePlayer(
     }
     val studio=LocalNeroStudioSettings.current
     val appearance=studio.theme
-    val tones=rememberPlayerTones(track,remoteCover)
+    // Static themes need no cover-color loading while a video prepares.
+    val tones=if(!videoMode&&(appearance==NeroPlayerTheme.AURORA||appearance==NeroPlayerTheme.CHAMELEON)||appearance==NeroPlayerTheme.CHAMELEON)rememberPlayerTones(track,remoteCover)else Color(appearance.panel)
     val palette=studio.palette(tone=tones)
     val neon=Color(palette.primary)
     val aqua=Color(palette.secondary)
@@ -212,6 +213,7 @@ internal fun ImmersivePlayer(
             }
             if(videoMode&&videoPlayer!=null){
                 NativeVideoSurface(videoPlayer,Modifier.fillMaxWidth().aspectRatio(16f/9f).clip(RoundedCornerShape(14.dp)))
+                NeroVideoRecovery(videoPlayer,mediaId,videoQuality,onVideoToggle)
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
                     ClipQualityMenu(videoQuality,onVideoQuality,ready)
                     Row(verticalAlignment=Alignment.CenterVertically){
