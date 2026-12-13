@@ -80,3 +80,7 @@ internal fun retryNeroVideo(player:Player,expectedId:String,quality:Int){
     if(player.currentMediaItem?.mediaId!=expectedId||player.currentMediaItem?.isNeroVideo()!=true||player.currentMediaItem?.videoQuality()!=quality)return
     player.prepare();player.play()
 }
+
+// Selecting Video explicitly starts the same track; quality changes and returning to audio preserve playback intent.
+internal fun neroVideoSwitchShouldPlay(wasVideo:Boolean,targetVideo:Boolean,wasPlaying:Boolean):Boolean =
+    wasPlaying||(!wasVideo&&targetVideo)

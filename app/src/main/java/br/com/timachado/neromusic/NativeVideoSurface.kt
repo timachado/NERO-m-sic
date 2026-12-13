@@ -61,28 +61,11 @@ internal fun NeroVideoRecovery(player:Player,expectedId:String,quality:Int,onAud
     var state by remember(player){mutableIntStateOf(player.playbackState)}
     var matches by remember(player,expectedId,quality){mutableStateOf(false)}
     var attempt by remember(player,expectedId,quality){mutableIntStateOf(0)}
-    var requested by remember(player){mutableStateOf(player.playWhenReady)}
-    var openingOfficial by remember(player,expectedId,quality){mutableStateOf(false)}
-    var officialOpen by remember(player,expectedId,quality){mutableStateOf(false)}
-    val deadline by NeroSleepTimer.deadline.collectAsState()
-    val youtubeId=neroOfficialVideoId(expectedId)
-    val officialAllowed=matches&&youtubeId!=null&&deadline==null&&!TogetherFollowerPlayback.ownsCurrentMedia(expectedId)
-    LaunchedEffect(openingOfficial,requested,officialAllowed){
-        if(openingOfficial&&officialAllowed&&!requested){openingOfficial=false;officialOpen=true}
-        else if(!officialAllowed)openingOfficial=false
-    }
-    LaunchedEffect(officialOpen,requested,officialAllowed){
-        if(officialOpen&&(requested||!officialAllowed))officialOpen=false
-    }
-    if(officialOpen&&officialAllowed&&!requested&&youtubeId!=null){
-        NeroOfficialVideoDialog(youtubeId,onClose={officialOpen=false;openingOfficial=false})
-    }
     DisposableEffect(player,expectedId,quality){
         fun refresh(){
             val item=player.currentMediaItem
             matches=item!=null&&item.mediaId==expectedId&&item.isNeroVideo()&&item.videoQuality()==quality
             state=player.playbackState
-            requested=player.playWhenReady
         }
         val listener=object:Player.Listener{
             override fun onEvents(player:Player,events:Player.Events){refresh()}
@@ -107,16 +90,6 @@ internal fun NeroVideoRecovery(player:Player,expectedId:String,quality:Int,onAud
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     TextButton(onClick={attempt++;retryNeroVideo(player,expectedId,quality)}){Text("Tentar novamente")}
                     TextButton(onClick=onAudio){Text("Voltar para música")}
-                }
-                if(youtubeId!=null){
-                    TextButton(enabled=officialAllowed&&!openingOfficial,onClick={
-                        if(!officialAllowed||!player.isCommandAvailable(Player.COMMAND_PLAY_PAUSE))return@TextButton
-                        // Explicit alternate playback, with the native player paused first.
-                        player.pause()
-                        openingOfficial=true
-                    }){Text(if(openingOfficial)"Preparando player oficial…" else "Assistir no player oficial do YouTube")}
-                    Text("O player oficial usa conexão direta com o YouTube e mantém seus controles e regras.",style=MaterialTheme.typography.labelSmall,color=Color.LightGray)
-                    if(deadline!=null)Text("Encerre o temporizador para usar o player oficial.",style=MaterialTheme.typography.labelSmall)
                 }
             }
         }

@@ -30,9 +30,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.media3.common.Player
 import kotlinx.coroutines.delay
 
-internal fun neroShouldEnterOfficial(videoMode:Boolean,canOfficial:Boolean,preferNative:Boolean):Boolean =
-    videoMode&&canOfficial&&!preferNative
-
 // Local HTML with app identity as base URL, as documented by YouTube.
 // Official IFrame events are rendered as text locally; no JS-to-native bridge.
 internal fun neroInlineVideoHtml(id:String):String?{

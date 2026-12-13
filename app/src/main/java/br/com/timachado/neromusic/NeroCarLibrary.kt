@@ -68,7 +68,7 @@ internal class NeroCarLibrary(private val context:Context,private val scope:Coro
                     else if(item.isNeroVideo()==target&&(!target||item.videoQuality()==quality))androidx.media3.session.SessionResult.RESULT_SUCCESS
                     else {
                         val position=p.currentPosition.coerceAtLeast(0L)
-                        val resume=p.playWhenReady
+                        val resume=neroVideoSwitchShouldPlay(item.isNeroVideo(),target,p.playWhenReady)
                         // Replace the timeline atomically at the current item; never ask Free's controller to seek.
                         val queue=(0 until p.mediaItemCount).map{if(it==index)replacement else p.getMediaItemAt(it)}
                         // Release the previous source/loader before switching between
