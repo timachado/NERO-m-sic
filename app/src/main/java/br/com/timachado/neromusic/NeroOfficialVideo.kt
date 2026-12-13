@@ -2,7 +2,6 @@ package br.com.timachado.neromusic
 
 import android.annotation.SuppressLint
 import android.content.Intent
-import android.net.Uri
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.WebResourceRequest
@@ -17,7 +16,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -38,16 +36,10 @@ internal fun neroOfficialReferer(appId:String):String="https://"+appId.lowercase
 @Composable
 internal fun NeroOfficialVideoDialog(id:String,onClose:()->Unit){
     val url=neroOfficialVideoUrl(id)?:return
-    val context=LocalContext.current
     val owner=LocalLifecycleOwner.current
     val latestClose by rememberUpdatedState(onClose)
     var failed by remember(id){mutableStateOf(false)}
     var attempt by remember(id){mutableIntStateOf(0)}
-    fun openOriginal(){
-        // User-initiated, standard YouTube URL; never manufacture a replacement video.
-        runCatching{context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://www.youtube.com/watch?v="+id)))}
-        latestClose()
-    }
     DisposableEffect(owner){
         val observer=LifecycleEventObserver{_,event->
             if(event==Lifecycle.Event.ON_PAUSE||event==Lifecycle.Event.ON_STOP)latestClose()
@@ -85,8 +77,8 @@ internal fun NeroOfficialVideoDialog(id:String,onClose:()->Unit){
                                     val uri=request.url
                                     if(uri.scheme=="https"&&uri.host=="www.youtube.com"&&uri.path=="/embed/"+id)return false
                                     if(request.hasGesture()&&uri.scheme=="https"){
-                                        runCatching{ctx.startActivity(Intent(Intent.ACTION_VIEW,uri))}
-                                        latestClose()
+                                        // Only deliberate official player links, never playback fallback.
+                                        if(runCatching{ctx.startActivity(Intent(Intent.ACTION_VIEW,uri))}.isSuccess)latestClose()
                                     }
                                     return true
                                 }
@@ -114,8 +106,7 @@ internal fun NeroOfficialVideoDialog(id:String,onClose:()->Unit){
                     )
                 }
             }
-            Text("Se o responsável pelo vídeo não permitir reprodução incorporada, abra no YouTube.",color=Color.LightGray,style=MaterialTheme.typography.bodySmall)
-            OutlinedButton(onClick=::openOriginal,modifier=Modifier.fillMaxWidth()){Text("Abrir vídeo no YouTube")}
+            Text("Se a incorporação for bloqueada pela origem, volte para música ou tente novamente aqui.",color=Color.LightGray,style=MaterialTheme.typography.bodySmall)
         }
     }
 }

@@ -2,7 +2,6 @@ package br.com.timachado.neromusic
 
 import android.annotation.SuppressLint
 import android.content.Intent
-import android.net.Uri
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.WebResourceRequest
@@ -20,7 +19,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -28,6 +26,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.media3.common.Player
 import kotlinx.coroutines.delay
+
+internal fun neroShouldEnterOfficial(videoMode:Boolean,canOfficial:Boolean,preferNative:Boolean):Boolean =
+    videoMode&&canOfficial&&!preferNative
 
 // Local HTML with app identity as base URL, as documented by YouTube.
 // Official IFrame events are rendered as text locally; no JS-to-native bridge.
@@ -59,18 +60,17 @@ function onYouTubeIframeAPIReady(){
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable internal fun NeroInlineOfficialPlayer(player:Player,mediaId:String,id:String,title:String,artist:String,modifier:Modifier=Modifier,onClose:()->Unit,onNative:()->Unit){
-    val context=LocalContext.current
     val owner=LocalLifecycleOwner.current
     val close by rememberUpdatedState(onClose)
     val html=remember(id){neroInlineVideoHtml(id)}
-    var paused by remember(player,mediaId){mutableStateOf(false)}
+    var paused by remember(player,mediaId){mutableStateOf(!player.playWhenReady&&!player.isPlaying&&player.currentMediaItem?.mediaId==mediaId)}
     var entered by remember(player,mediaId){mutableStateOf(false)}
     var failed by remember(id){mutableStateOf(false)}
     var attempt by remember(id){mutableIntStateOf(0)}
     var foreground by remember(owner){mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))}
     DisposableEffect(player,mediaId){
         fun refresh(){
-            if(player.currentMediaItem?.mediaId!=mediaId){paused=false;return}
+            if(player.currentMediaItem?.mediaId!=mediaId){paused=false;close();return}
             paused=!player.playWhenReady&&!player.isPlaying
         }
         val listener=object:Player.Listener{
@@ -104,7 +104,7 @@ function onYouTubeIframeAPIReady(){
         Text(displayArtistName(artist),color=MaterialTheme.colorScheme.onSurfaceVariant)
         Text("Player oficial do YouTube",color=MaterialTheme.colorScheme.primary)
         if(!paused&&!failed){LinearProgressIndicator(Modifier.fillMaxWidth());Text("Pausando o áudio do NERO…")}
-        else if(failed||html==null){Text("Não foi possível iniciar o player incorporado. Abra o vídeo no YouTube.",color=MaterialTheme.colorScheme.error)}
+        else if(failed||html==null){Text("Não foi possível iniciar o vídeo dentro do NERO. Tente recarregar ou volte para música.",color=MaterialTheme.colorScheme.error)}
         else if(foreground){
             key(id,attempt){
                 AndroidView(
@@ -121,8 +121,8 @@ function onYouTubeIframeAPIReady(){
                             override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean{
                                 if(!request.isForMainFrame)return false
                                 if(request.hasGesture()&&request.url.scheme=="https"){
-                                    runCatching{ctx.startActivity(Intent(Intent.ACTION_VIEW,request.url))}
-                                    close()
+                                    // Only deliberate official player links, never playback fallback.
+                                    if(runCatching{ctx.startActivity(Intent(Intent.ACTION_VIEW,request.url))}.isSuccess)close()
                                 }
                                 return true
                             }
@@ -139,11 +139,7 @@ function onYouTubeIframeAPIReady(){
             }
         }
         OutlinedButton(onClick={failed=false;attempt++},enabled=paused,modifier=Modifier.fillMaxWidth()){Text("Recarregar vídeo")}
-        OutlinedButton(onClick={
-            runCatching{context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://www.youtube.com/watch?v="+id)))}
-            onClose()
-        },modifier=Modifier.fillMaxWidth()){Text("Abrir no YouTube")}
         TextButton(onClick=onNative,modifier=Modifier.fillMaxWidth()){Text("Usar player nativo do NERO")}
-        Text("Os controles do vídeo são do YouTube. Os vídeos que permitem incorporação podem ser reproduzidos aqui; restrições da origem continuam valendo.",style=MaterialTheme.typography.bodySmall)
+        Text("A reprodução permanece nesta tela. Se a origem bloquear a incorporação, o NERO informa o erro sem redirecionar você.",style=MaterialTheme.typography.bodySmall)
     }
 }

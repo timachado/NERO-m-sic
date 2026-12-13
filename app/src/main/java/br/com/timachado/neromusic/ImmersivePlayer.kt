@@ -59,7 +59,6 @@ internal fun ImmersivePlayer(
     var fullscreen by rememberSaveable{mutableStateOf(false)}
     val officialId=neroOfficialVideoId(mediaId)
     val videoDeadline by NeroSleepTimer.deadline.collectAsState()
-    val videoDiagnostic by NeroVideoDiagnostics.current.collectAsState()
     var officialRequested by remember(mediaId){mutableStateOf(false)}
     var preferNative by remember(mediaId){mutableStateOf(false)}
     val canOfficial=officialId!=null&&videoPlayer!=null&&videoDeadline==null&&!TogetherFollowerPlayback.ownsCurrentMedia(mediaId)
@@ -70,16 +69,18 @@ internal fun ImmersivePlayer(
         fullscreen=false
         officialRequested=true
     }
-    // Video search may already have queued a native video. Redirect on a
-    // demonstrated format failure, once, unless the user explicitly chose native.
-    LaunchedEffect(mediaId,videoMode,videoDiagnostic,canOfficial,preferNative){
-        if(videoMode&&canOfficial&&!preferNative&&videoDiagnostic?.mediaId==mediaId&&videoDiagnostic?.reason==NeroVideoFailure.FORMAT)requestOfficial()
+    // A selected clip enters the in-app player without waiting for native failure.
+    LaunchedEffect(mediaId,videoMode,canOfficial,preferNative){
+        if(neroShouldEnterOfficial(videoMode,canOfficial,preferNative))requestOfficial()
     }
     LaunchedEffect(videoMode){if(!videoMode)fullscreen=false}
     if(officialRequested&&canOfficial&&officialId!=null&&videoPlayer!=null){
-        NeroInlineOfficialPlayer(videoPlayer,mediaId,officialId,title,artist,modifier,
-            onClose={officialRequested=false;preferNative=true;if(videoMode)onVideoToggle()},
-            onNative={officialRequested=false;preferNative=true;if(!videoMode)onVideoToggle()else retryNeroVideo(videoPlayer,mediaId,videoQuality)})
+        val officialStudio=LocalNeroStudioSettings.current
+        MaterialTheme(colorScheme=officialStudio.palette().scheme()){
+            NeroInlineOfficialPlayer(videoPlayer,mediaId,officialId,title,artist,modifier,
+                onClose={officialRequested=false;preferNative=true;if(videoMode)onVideoToggle()},
+                onNative={officialRequested=false;preferNative=true;if(!videoMode)onVideoToggle()else retryNeroVideo(videoPlayer,mediaId,videoQuality)})
+        }
         return
     }
     LaunchedEffect(canOfficial){if(!canOfficial)officialRequested=false}
