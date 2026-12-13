@@ -71,38 +71,54 @@ internal fun YouTubePlayerScreen(hit:YouTubeHit,onBack:()->Unit){
     val context=LocalContext.current
     val lifecycle=(context as? LifecycleOwner)?.lifecycle
     val close by rememberUpdatedState(onBack)
+    var failed by remember(hit.id){mutableStateOf(false)}
+    var reload by remember(hit.id){mutableIntStateOf(0)}
+    androidx.activity.compose.BackHandler(onBack=onBack)
     DisposableEffect(lifecycle){
         val observer=LifecycleEventObserver{_,event->if(event==Lifecycle.Event.ON_STOP)close()}
         lifecycle?.addObserver(observer)
         onDispose{lifecycle?.removeObserver(observer)}
     }
-    Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(12.dp)){
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),verticalArrangement=Arrangement.spacedBy(12.dp)){
         Row(verticalAlignment=Alignment.CenterVertically){
             IconButton(onClick=onBack){Icon(Icons.Default.ArrowBack,"Voltar")}
             Text("NERO Music · Vídeo musical",fontSize=20.sp)
         }
-        AndroidView(factory={ctx->
-            WebView(ctx).apply{
-                settings.javaScriptEnabled=true
-                settings.domStorageEnabled=true
-                settings.allowFileAccess=false
-                settings.allowContentAccess=false
-                settings.mixedContentMode=WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                settings.mediaPlaybackRequiresUserGesture=true
-                webViewClient=object:WebViewClient(){
-                    override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean =
-                        request.isForMainFrame
+        if(failed){
+            Text("Não foi possível carregar o player incorporado.",color=MaterialTheme.colorScheme.error)
+            TextButton(onClick={failed=false;reload++}){Text("Tentar novamente")}
+        }
+        key(hit.id,reload){
+            AndroidView(factory={ctx->
+                WebView(ctx).apply{
+                    settings.javaScriptEnabled=true
+                    settings.domStorageEnabled=true
+                    settings.allowFileAccess=false
+                    settings.allowContentAccess=false
+                    settings.mixedContentMode=WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                    settings.mediaPlaybackRequiresUserGesture=false
+                    settings.setSupportMultipleWindows(false)
+                    webViewClient=object:WebViewClient(){
+                        override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean =
+                            request.isForMainFrame
+                        override fun onReceivedError(view:WebView,request:WebResourceRequest,error:android.webkit.WebResourceError){
+                            if(request.isForMainFrame)failed=true
+                        }
+                        override fun onReceivedHttpError(view:WebView,request:WebResourceRequest,errorResponse:android.webkit.WebResourceResponse){
+                            if(request.isForMainFrame)failed=true
+                        }
+                    }
+                    val id=hit.id
+                    require(videoId.matches(id))
+                    // YouTube requires the installed app's identity as the HTTP Referer.
+                    val referrer="https://"+ctx.packageName+"/"
+                    loadUrl("https://www.youtube.com/embed/"+id+"?playsinline=1&autoplay=1",mapOf("Referer" to referrer))
                 }
-                val id=hit.id
-                require(videoId.matches(id))
-                loadDataWithBaseURL("https://br.com.timachado.neromusic/",
-                    "<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'><meta name='referrer' content='strict-origin-when-cross-origin'></head><body style='margin:0;background:black'><iframe style='border:0;width:100%;height:100vh;min-height:200px' src='https://www.youtube.com/embed/$id?playsinline=1' allow='encrypted-media; picture-in-picture' referrerpolicy='strict-origin-when-cross-origin'></iframe></body></html>",
-                    "text/html","UTF-8",null)
-            }
-        },modifier=Modifier.fillMaxWidth().height(240.dp),onReset=null,onRelease={view->view.stopLoading();view.destroy()})
+            },modifier=Modifier.weight(1f).fillMaxWidth().heightIn(min=200.dp),onReset=null,onRelease={view->view.stopLoading();view.onPause();view.destroy()})
+        }
         Text(hit.title,fontSize=21.sp)
         Text(hit.channel)
-        Text("Reproduza no player incorporado do YouTube. A disponibilidade depende do vídeo e da região.",fontSize=12.sp)
+        Text("Player incorporado do YouTube. A disponibilidade depende do vídeo e da região.",fontSize=12.sp)
     }
 }
 
