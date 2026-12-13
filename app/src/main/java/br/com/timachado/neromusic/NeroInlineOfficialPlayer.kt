@@ -21,6 +21,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -47,9 +50,21 @@ html,body{margin:0;background:#000;color:#eee;font:14px sans-serif}
 <div id="player"></div><div id="status" role="status">Carregando player do YouTube...</div>
 <script>
 var statusNode=document.getElementById('status');
+var visibilityObserver=null, playRequested=false;
+function startWhenVisible(player){
+ if(!('IntersectionObserver' in window)){statusNode.textContent='Toque em reproduzir no vídeo.';return;}
+ var frame=player.getIframe();
+ visibilityObserver=new IntersectionObserver(function(entries){
+  if(playRequested||!entries.some(function(e){return e.isIntersecting&&e.intersectionRatio>0.5;})||document.visibilityState!=='visible')return;
+  playRequested=true;visibilityObserver.disconnect();
+  statusNode.textContent='Iniciando reprodução...';player.playVideo();
+ },{threshold:[0,0.51,1]});
+ visibilityObserver.observe(frame);
+}
 function onYouTubeIframeAPIReady(){
  new YT.Player('player',{videoId:'$id',playerVars:{autoplay:0,controls:1,playsinline:1,fs:0,origin:location.origin},
- events:{onReady:function(){statusNode.textContent='Toque em reproduzir no vídeo.';},
+ events:{onReady:function(e){statusNode.textContent='Player pronto.';startWhenVisible(e.target);},
+ onAutoplayBlocked:function(){statusNode.textContent='Toque em reproduzir no vídeo para iniciar.';},
  onError:function(e){var n=Number(e.data);statusNode.textContent='YouTube: erro '+n+'. '+(n===101||n===150?'Incorporação não permitida.':n===153?'Identificação do aplicativo não aceita.':n===100?'Vídeo indisponível.':'Não foi possível reproduzir.');},
  onStateChange:function(e){if(e.data===1)statusNode.textContent='Reproduzindo no YouTube.';else if(e.data===0)statusNode.textContent='Vídeo finalizado.';}}});
 }
@@ -96,13 +111,15 @@ function onYouTubeIframeAPIReady(){
     }
     BackHandler(onBack=onClose)
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-            Text("NERO Music · Vídeo",style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f))
-            TextButton(onClick=onClose){Text("Música")}
+        Text("NERO Music",style=MaterialTheme.typography.titleLarge,modifier=Modifier.align(Alignment.CenterHorizontally))
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){
+            FilterChip(selected=false,onClick=onClose,label={Text("Música")},leadingIcon={Icon(Icons.Default.MusicNote,null)})
+            Spacer(Modifier.width(8.dp))
+            FilterChip(selected=true,onClick={},label={Text("Vídeo")},leadingIcon={Icon(Icons.Default.OndemandVideo,null)})
         }
         Text(title,style=MaterialTheme.typography.titleMedium)
         Text(displayArtistName(artist),color=MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("Player oficial do YouTube",color=MaterialTheme.colorScheme.primary)
+        Text("Vídeo · player oficial do YouTube",color=MaterialTheme.colorScheme.primary)
         if(!paused&&!failed){LinearProgressIndicator(Modifier.fillMaxWidth());Text("Pausando o áudio do NERO…")}
         else if(failed||html==null){Text("Não foi possível iniciar o vídeo dentro do NERO. Tente recarregar ou volte para música.",color=MaterialTheme.colorScheme.error)}
         else if(foreground){
@@ -112,7 +129,8 @@ function onYouTubeIframeAPIReady(){
                         setBackgroundColor(android.graphics.Color.BLACK)
                         settings.javaScriptEnabled=true
                         settings.domStorageEnabled=true
-                        settings.mediaPlaybackRequiresUserGesture=true
+                        // This screen is opened for a selected clip; the official player only attempts playback when visible.
+                        settings.mediaPlaybackRequiresUserGesture=false
                         settings.allowFileAccess=false
                         settings.allowContentAccess=false
                         settings.mixedContentMode=WebSettings.MIXED_CONTENT_NEVER_ALLOW
@@ -132,7 +150,7 @@ function onYouTubeIframeAPIReady(){
                         }
                         loadDataWithBaseURL(neroOfficialReferer(ctx.packageName)+"/",html,"text/html","UTF-8",null)
                     }},
-                    modifier=Modifier.fillMaxWidth().height(330.dp),
+                    modifier=Modifier.fillMaxWidth().height(300.dp),
                     onRelease={view->view.stopLoading();view.onPause();view.removeAllViews();view.destroy()},
                     update={}
                 )
