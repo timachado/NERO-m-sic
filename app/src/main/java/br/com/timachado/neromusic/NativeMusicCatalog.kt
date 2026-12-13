@@ -107,6 +107,29 @@ internal object NativeMusicCatalog{
             MediaItem.Builder().setMediaId("youtube:"+hit.id).setUri(stream.content).build()
         }
     }
+    // Resolve both tracks from the same catalog response, retaining existing HTTPS source restrictions.
+    suspend fun resolveVideoPair(id:String,quality:Int):NeroVideoPair = withContext(Dispatchers.IO){
+        lock.withLock{
+            initialize()
+            require(Regex("[A-Za-z0-9_-]{11}").matches(id))
+            val info=StreamInfo.getInfo(ServiceList.YouTube,"https://www.youtube.com/watch?v="+id)
+            require(info.duration>0)
+            fun allowed(content:String):Boolean{
+                val uri=Uri.parse(content)
+                return uri.scheme=="https"&&uri.userInfo==null&&uri.port in listOf(-1,443)&&
+                    (uri.host=="googlevideo.com"||uri.host?.endsWith(".googlevideo.com")==true)
+            }
+            val video=(info.videoOnlyStreams+info.videoStreams).filter{stream->
+                stream.isUrl&&stream.deliveryMethod==DeliveryMethod.PROGRESSIVE_HTTP&&
+                    (stream.format==MediaFormat.MPEG_4||stream.format==MediaFormat.WEBM)&&allowed(stream.content)
+            }.map{NeroVideoCandidate(it.content,it.height,it.isVideoOnly,it.format==MediaFormat.MPEG_4)}
+            val audio=info.audioStreams.filter{stream->
+                stream.isUrl&&stream.deliveryMethod==DeliveryMethod.PROGRESSIVE_HTTP&&
+                    (stream.format==MediaFormat.M4A||stream.format==MediaFormat.WEBMA||stream.format==MediaFormat.WEBMA_OPUS)&&allowed(stream.content)
+            }.map{NeroVideoAudioCandidate(it.content,it.averageBitrate,it.format==MediaFormat.M4A)}
+            neroChooseVideoPair(video,audio,quality)?:throw NeroCompatibleVideoUnavailable()
+        }
+    }
     suspend fun suggestions(query:String):List<String> = withContext(Dispatchers.IO){
         initialize()
         val term=query.trim().take(100);require(term.length>=2)

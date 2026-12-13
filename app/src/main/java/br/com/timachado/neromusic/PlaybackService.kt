@@ -9,6 +9,11 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.source.FilteringMediaSource
+import androidx.media3.exoplayer.source.MergingMediaSource
+import androidx.media3.common.MediaItem
+import android.net.Uri
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
@@ -43,13 +48,31 @@ class PlaybackService : MediaLibraryService() {
         val resolved=object:LinkedHashMap<String,Pair<android.net.Uri,Long>>(16,0.75f,true){
             override fun removeEldestEntry(eldest:MutableMap.MutableEntry<String,Pair<android.net.Uri,Long>>?)=size>16
         }
+        val videoPairs=object:LinkedHashMap<String,Pair<NeroVideoPair,Long>>(16,0.75f,true){
+            override fun removeEldestEntry(eldest:MutableMap.MutableEntry<String,Pair<NeroVideoPair,Long>>?)=size>16
+        }
+        fun videoPair(id:String,quality:Int):NeroVideoPair = synchronized(videoPairs){
+            val key="$id:$quality"
+            val cached=videoPairs[key]
+            val now=android.os.SystemClock.elapsedRealtime()
+            if(cached!=null&&now-cached.second in 0L..300000L)cached.first
+            else runBlocking{NativeMusicCatalog.resolveVideoPair(id,quality)}.also{
+                videoPairs[key]=it to android.os.SystemClock.elapsedRealtime()
+            }
+        }
         val dataSource=ResolvingDataSource.Factory(DefaultDataSource.Factory(this)){spec->
             val uri=spec.uri
             if(uri.scheme!="nero-music")spec else{
                 val id=uri.lastPathSegment.orEmpty()
-                if(!NativeMusicCatalog.enabled||uri.host !in setOf("track","video")||!Regex("[A-Za-z0-9_-]{11}").matches(id))throw IOException("Fonte musical indisponível")
+                if(!NativeMusicCatalog.enabled||uri.host !in setOf("track","video","video-audio")||!Regex("[A-Za-z0-9_-]{11}").matches(id))throw IOException("Fonte musical indisponível")
                 val video=uri.host=="video"
-                val quality=if(video)uri.getQueryParameter("quality")?.toIntOrNull()?.takeIf{it in listOf(0,360,480,720,1080)}?:0 else 0
+                val videoAudio=uri.host=="video-audio"
+                val quality=if(video||videoAudio)uri.getQueryParameter("quality")?.toIntOrNull()?.takeIf{it in listOf(0,360,480,720,1080)}?:0 else 0
+                if((video||videoAudio)&&!BuildConfig.NERO_TV_EXPERIMENT){
+                    val pair=try{videoPair(id,quality)}catch(e:Exception){throw IOException("Não foi possível carregar o vídeo",e)}
+                    spec.withUri(Uri.parse(if(videoAudio)pair.audio else pair.video))
+                }else{
+                if(videoAudio)throw IOException("Fonte de vídeo indisponível")
                 val economical=!video&&economicalStreaming(applicationContext)
                 val cacheKey=(if(video)"video:"+quality+":"else "audio:"+economical+":")+id
                 val cached=synchronized(resolved){resolved[cacheKey]}
@@ -63,11 +86,25 @@ class PlaybackService : MediaLibraryService() {
                 }catch(e:Exception){throw IOException("Não foi possível carregar a faixa",e)}
                 if(BuildConfig.NERO_TV_EXPERIMENT)NeroWebVideoCaster.rememberSource("youtube:"+id,video,address.toString())
                 spec.withUri(address)
+                }
             }
         }
         // Recovery: use the original Media3 renderer and audio sink.
         NeroPlaybackAccess.update(null,false)
-        val player = ExoPlayer.Builder(this).setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(dataSource)).build().apply {
+        val defaultFactory=DefaultMediaSourceFactory(this).setDataSourceFactory(dataSource)
+        val nativeFactory=object:MediaSource.Factory by defaultFactory{
+            override fun createMediaSource(mediaItem:MediaItem):MediaSource{
+                val uri=mediaItem.localConfiguration?.uri
+                if(BuildConfig.NERO_TV_EXPERIMENT||uri==null||uri.scheme!="nero-music"||uri.host!="video")
+                    return defaultFactory.createMediaSource(mediaItem)
+                val audioUri=uri.buildUpon().authority("video-audio").build()
+                val audioItem=mediaItem.buildUpon().setUri(audioUri).build()
+                val picture=FilteringMediaSource(defaultFactory.createMediaSource(mediaItem),C.TRACK_TYPE_VIDEO)
+                val sound=FilteringMediaSource(defaultFactory.createMediaSource(audioItem),C.TRACK_TYPE_AUDIO)
+                return MergingMediaSource(true,true,picture,sound)
+            }
+        }
+        val player = ExoPlayer.Builder(this).setMediaSourceFactory(nativeFactory).build().apply {
             setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
                 .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
             setHandleAudioBecomingNoisy(true)
@@ -108,6 +145,7 @@ class PlaybackService : MediaLibraryService() {
                 if(item!=null&&item.isNeroVideo())NeroVideoDiagnostics.record(item.mediaId,item.videoQuality(),error)
                 else NeroVideoDiagnostics.clear()
                 synchronized(resolved){resolved.clear()}
+                timerScope.launch(Dispatchers.IO){synchronized(videoPairs){videoPairs.clear()}}
                 if(BuildConfig.NERO_TV_EXPERIMENT)NeroWebVideoCaster.clearSources()
                 // Do not log URLs, credentials, titles or identifiers.
                 android.util.Log.w("NeroPlayback", "Playback error: "+error.errorCodeName+" / "+error.cause?.javaClass?.simpleName)

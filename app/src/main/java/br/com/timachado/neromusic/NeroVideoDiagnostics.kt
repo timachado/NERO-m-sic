@@ -10,7 +10,7 @@ import java.net.UnknownHostException
 
 internal class NeroCompatibleVideoUnavailable:IOException("No compatible video")
 internal enum class NeroVideoFailure(val label:String){
-    FORMAT("A fonte não ofereceu vídeo MP4 compatível nesta qualidade."),
+    FORMAT("A fonte não ofereceu faixas de áudio e vídeo compatíveis nesta qualidade."),
     HTTP("A fonte de vídeo retornou um erro HTTP."),
     NETWORK("Falha de conexão ao carregar o vídeo."),
     DECODER("O aparelho não conseguiu decodificar o vídeo."),

@@ -168,7 +168,7 @@ internal fun ImmersivePlayer(
                         Text(" Music",fontSize=20.sp,color=Color.White)
                     }
                     Text(origin?.caption?:"Tocando agora",fontSize=12.sp,color=aqua,fontWeight=FontWeight.Medium)
-                    Text(origin?.displayName?:"Reproduzindo",fontSize=14.sp,fontWeight=FontWeight.Medium,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    Text(if(error!=null)"Falha na reprodução" else origin?.displayName?:if(playing)"Reproduzindo" else "Pausado",fontSize=14.sp,fontWeight=FontWeight.Medium,maxLines=1,overflow=TextOverflow.Ellipsis)
                 }
                 Box{
                     IconButton(onClick={showMore=true}){Icon(Icons.Default.MoreVert,"Mais opções")}
