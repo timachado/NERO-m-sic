@@ -2,10 +2,10 @@
   "applicationId": "br.com.timachado.neromusic",
   "channel": "stable",
   "published": true,
-  "versionCode": 276,
-  "versionName": "1.4.35",
-  "downloadUrl": "https://github.com/timachado/NERO-m-sic/releases/download/v1.4.35/NERO-Music.apk",
-  "sha256": "97065db64bbc15d8547ce9459d2d1b3cdbd73ce46ca8fc93fcbd9a8678aa6c5b",
-  "publishedAt": "2026-12-14T11:24:35Z",
-  "releaseNotes": "• Músicas relacionadas aprimoradas para colaborações: consulta individual dos artistas creditados, resultados progressivos e nova tentativa sem cache de respostas vazias.\n• Consultas de catálogo separadas da resolução de reprodução para reduzir a espera ao abrir vídeos.\n• Recuperação de vídeo nativa: uma nova tentativa normal e limitada após falha HTTP 403, mantendo faixa, qualidade e posição. Recusas persistentes são respeitadas.\n• Menos repetições de carregamentos de vídeo que retornam erro de acesso ou formato indisponível.\n• Player original, interface, continuidade por gênero e recursos existentes preservados. Sem encaminhamento automático ao YouTube.\n• Build 276 aprovada nos testes automatizados e homologada pelo proprietário. Disponibilidade e velocidade dependem da fonte e da conexão.\n"
+  "versionCode": 277,
+  "versionName": "1.4.36",
+  "downloadUrl": "https://github.com/timachado/NERO-m-sic/releases/download/v1.4.36/NERO-Music.apk",
+  "sha256": "a108aeecbfc6212a6791a33e44de055fede4662fcce306d2d02370abd263fd96",
+  "publishedAt": "2026-12-14T13:34:51Z",
+  "releaseNotes": "• Smart Audio Recovery: recuperação automática limitada de falhas temporárias de carregamento de áudio, inclusive na transição entre faixas.\n• Mantém a faixa selecionada, posição, fila e intenção de reprodução, respeitando pausa, temporizador e sessão Together. Recusas persistentes de acesso não são repetidas automaticamente.\n• Continuidade por gênero, músicas relacionadas, player de vídeo nativo e recuperação de vídeo preservados.\n• Interface original e demais funções da versão anterior preservadas. Sem redirecionamento automático ao YouTube.\n• Build 277 aprovada em testes automatizados e homologada pelo proprietário. A disponibilidade da reprodução depende da conexão e da fonte.\n"
 }
