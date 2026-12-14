@@ -2,10 +2,10 @@
   "applicationId": "br.com.timachado.neromusic",
   "channel": "stable",
   "published": true,
-  "versionCode": 274,
-  "versionName": "1.4.33",
-  "downloadUrl": "https://github.com/timachado/NERO-m-sic/releases/download/v1.4.33/NERO-Music.apk",
-  "sha256": "3415f5728a0e5f27a2bd59606044a94b428f1fedb8d308cdef65e0b3465e4bb9",
-  "publishedAt": "2026-12-14T01:06:57Z",
-  "releaseNotes": "• Reprodução de vídeos restaurada no player nativo do NERO Music, com os controles originais de Música/Vídeo, tela cheia e janela flutuante, sem encaminhamento automático ao YouTube.\n• Melhorada a compatibilidade de fontes de vídeo: reprodução combinada como primeira opção e recuperação nativa com áudio e vídeo separados quando disponível.\n• Músicas relacionadas restauradas para artistas não classificados na lista interna de gêneros, com sugestões do mesmo artista e nova tentativa em caso de falha.\n• Continuidade por gênero, player musical, interface e funcionalidades existentes preservados.\n• Build 274 homologada no aparelho pelo proprietário e aprovada nos testes automatizados. A disponibilidade de vídeos e sugestões depende do catálogo de origem.\n"
+  "versionCode": 276,
+  "versionName": "1.4.35",
+  "downloadUrl": "https://github.com/timachado/NERO-m-sic/releases/download/v1.4.35/NERO-Music.apk",
+  "sha256": "97065db64bbc15d8547ce9459d2d1b3cdbd73ce46ca8fc93fcbd9a8678aa6c5b",
+  "publishedAt": "2026-12-14T11:24:35Z",
+  "releaseNotes": "• Músicas relacionadas aprimoradas para colaborações: consulta individual dos artistas creditados, resultados progressivos e nova tentativa sem cache de respostas vazias.\n• Consultas de catálogo separadas da resolução de reprodução para reduzir a espera ao abrir vídeos.\n• Recuperação de vídeo nativa: uma nova tentativa normal e limitada após falha HTTP 403, mantendo faixa, qualidade e posição. Recusas persistentes são respeitadas.\n• Menos repetições de carregamentos de vídeo que retornam erro de acesso ou formato indisponível.\n• Player original, interface, continuidade por gênero e recursos existentes preservados. Sem encaminhamento automático ao YouTube.\n• Build 276 aprovada nos testes automatizados e homologada pelo proprietário. Disponibilidade e velocidade dependem da fonte e da conexão.\n"
 }
