@@ -74,59 +74,76 @@ internal fun playerRelatedArtistKey(value:String):String =
     genreKey(value).removeSuffix(" topic").removeSuffix(" oficial").removeSuffix(" official").trim()
 
 internal fun playerRelatedFallback(seed:NativeMusicHit,rows:List<NativeMusicHit>,excluded:Set<String>,limit:Int=8):List<NativeMusicHit>{
-    val artist=playerRelatedArtistKey(seed.artist)
-    if(artist.isBlank()||artist in setOf("unknown","unknown artist","artista desconhecido"))return emptyList()
+    val artists=playerRelatedCredits(seed.artist)
+    if(artists.isEmpty())return emptyList()
     val blocked=(excluded+seed.id).mapNotNull(::recommendationId).toSet()
-    return rows.filter{it.title.isNotBlank()&&it.id !in blocked&&recommendationId(it.id)==it.id&&playerRelatedArtistKey(it.artist)==artist}
+    return rows.filter{it.title.isNotBlank()&&it.id !in blocked&&recommendationId(it.id)==it.id&&playerRelatedCredits(it.artist).any{credit->credit in artists}}
         .distinctBy{it.id}.take(limit.coerceIn(1,8))
 }
 
-private suspend fun loadPlayerRelated(seed:NativeMusicHit,excluded:Set<String>):List<NativeMusicHit>{
-    val primary=try{withTimeoutOrNull(12000L){onlineRadio(seed,excluded)}.orEmpty()}catch(e:CancellationException){throw e}catch(_:Exception){emptyList()}
-    if(primary.size>=8)return primary.take(8)
-    val artist=seed.artist.removeSuffix(" - Topic").trim().take(100)
-    val rows=if(artist.length<3)emptyList()else try{
-        withTimeoutOrNull(12000L){NativeMusicCatalog.search(artist)}.orEmpty()
-    }catch(e:CancellationException){throw e}catch(_:Exception){emptyList()}
-    return (primary+playerRelatedFallback(seed,rows,excluded+primary.map{it.id})).distinctBy{it.id}.take(8)
+// Keep named duos intact; only use explicit collaboration credits.
+internal fun playerRelatedCredits(artist:String):Set<String> =
+    (listOf(artist)+artistCreditParts(artist)).map(::playerRelatedArtistKey)
+        .filter{it.length>=2&&it !in setOf("unknown","unknown artist","artista desconhecido")}.toSet()
+
+internal fun playerRelatedQueries(artist:String):List<String> =
+    artistCreditParts(artist).map{it.removeSuffix(" - Topic").trim().take(100)}
+        .filter{it.length>=3&&playerRelatedCredits(it).isNotEmpty()}
+        .distinctBy(::playerRelatedArtistKey).take(3)
+
+private suspend fun loadPlayerRelated(seed:NativeMusicHit,excluded:Set<String>,onPartial:(List<NativeMusicHit>)->Unit):List<NativeMusicHit>{
+    var rows=emptyList<NativeMusicHit>()
+    // Use the exact artist searches first. Publish partial results as soon as available.
+    for(query in playerRelatedQueries(seed.artist)){
+        val found=try{withTimeoutOrNull(12000L){NativeMusicCatalog.search(query)}.orEmpty()}
+            catch(e:CancellationException){throw e}catch(_:Exception){emptyList()}
+        rows=(rows+playerRelatedFallback(seed,found,excluded+rows.map{it.id})).distinctBy{it.id}.take(8)
+        onPartial(rows)
+        if(rows.size>=8)return rows
+    }
+    val primary=try{withTimeoutOrNull(12000L){onlineRadio(seed,excluded+rows.map{it.id})}.orEmpty()}
+        catch(e:CancellationException){throw e}catch(_:Exception){emptyList()}
+    return (rows+primary).distinctBy{it.id}.take(8)
 }
 
-private data class PlayerDiscovery(val album:NativeCollection?,val albumSongs:List<NativeMusicHit>,val related:List<NativeMusicHit>)
+private data class PlayerAlbum(val album:NativeCollection?,val songs:List<NativeMusicHit>)
 @Composable
 internal fun PlayerContextShelf(ref:OnlineRef?,artist:String,origin:PlaybackOrigin?,canPlay:Boolean,onAlbum:(NativeCollection)->Unit,onArtist:(String)->Unit,onQueue:(List<MediaItem>,Int)->Unit){
     val seed=ref?.let(::musicHitFromRef)
     val hidden=rememberHiddenSongs()
-    var data by remember(ref?.id,origin){mutableStateOf<PlayerDiscovery?>(null)}
-    var busy by remember(ref?.id,origin){mutableStateOf(true)}
-    var reload by remember(ref?.id,origin){mutableIntStateOf(0)}
-    LaunchedEffect(ref?.id,origin,reload){
+    var related by remember(ref?.id){mutableStateOf(emptyList<NativeMusicHit>())}
+    var albumData by remember(ref?.id,origin){mutableStateOf(PlayerAlbum(null,emptyList()))}
+    var busy by remember(ref?.id){mutableStateOf(true)}
+    var reload by remember(ref?.id){mutableIntStateOf(0)}
+    LaunchedEffect(ref?.id,reload){
         if(seed==null||!NativeMusicCatalog.enabled)return@LaunchedEffect
         busy=true
+        try{related=loadPlayerRelated(seed,setOf(seed.id)){partial->if(partial.isNotEmpty())related=partial}}
+        catch(e:CancellationException){throw e}catch(_:Exception){}
+        finally{busy=false}
+    }
+    LaunchedEffect(ref?.id,origin,busy){
+        if(seed==null||!NativeMusicCatalog.enabled||busy)return@LaunchedEffect
+        // Album lookup is secondary and cannot clear the related results.
         try{
-            // Load suggestions independently from album discovery, so a missing
-            // album or a slow album lookup cannot suppress the related section.
-            val initial=loadPlayerRelated(seed,setOf(seed.id))
-            data=PlayerDiscovery(null,emptyList(),initial)
-            var matched=origin?.album()
-            var tracks=emptyList<NativeMusicHit>()
-            if(matched!=null)tracks=NativeMusicCatalog.albumTracks(matched)
-            else for(candidate in NativeMusicCatalog.collections(seed.title+" "+seed.artist,NativeCollectionKind.ALBUM).take(3)){
-                val rows=try{NativeMusicCatalog.albumTracks(candidate)}catch(e:CancellationException){throw e}catch(_:Exception){emptyList()}
-                if(rows.any{it.id==seed.id}){matched=candidate;tracks=rows;break}
+            withTimeoutOrNull(12000L){
+                var matched=origin?.album()
+                var tracks=emptyList<NativeMusicHit>()
+                if(matched!=null)tracks=NativeMusicCatalog.albumTracks(matched)
+                else for(candidate in NativeMusicCatalog.collections(seed.title+" "+seed.artist,NativeCollectionKind.ALBUM).take(3)){
+                    val rows=try{NativeMusicCatalog.albumTracks(candidate)}catch(e:CancellationException){throw e}catch(_:Exception){emptyList()}
+                    if(rows.any{it.id==seed.id}){matched=candidate;tracks=rows;break}
+                }
+                albumData=PlayerAlbum(matched,tracks.filter{it.id!=seed.id}.take(12))
             }
-            // Do not duplicate the album shelf; retain suggestions if album lookup fails.
-            val excluded=tracks.map{it.id}.toSet()+seed.id
-            val other=initial.filterNot{it.id in excluded}.take(8)
-            data=PlayerDiscovery(matched,tracks.filter{it.id!=seed.id}.take(12),other)
-        }catch(e:CancellationException){throw e}catch(_:Exception){
-            if(data==null)data=PlayerDiscovery(null,emptyList(),emptyList())
-        }finally{busy=false}
+        }catch(e:CancellationException){throw e}catch(_:Exception){}
     }
     if(seed!=null&&NativeMusicCatalog.enabled){
         Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(10.dp)){
             if(busy){Text("Encontrando músicas relacionadas",fontSize=16.sp,fontWeight=FontWeight.Bold);LinearProgressIndicator(Modifier.fillMaxWidth())}
-            data?.let{result->
-                result.album?.let{album->
+            val visible=filterRecommendedSongs(related,hidden)
+            val albumSongs=filterRecommendedSongs(albumData.songs,hidden).filterNot{row->visible.any{it.id==row.id}}
+            albumData.album?.let{album->
                     Card(onClick={onAlbum(album)},colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface,contentColor=MaterialTheme.colorScheme.onSurface),modifier=Modifier.fillMaxWidth()){
                         Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically){
                             NeroArtwork(model=album.artwork?:seed.thumbnail,contentDescription=null,modifier=Modifier.size(76.dp).clip(RoundedCornerShape(8.dp)),contentScale=ContentScale.Crop)
@@ -134,22 +151,20 @@ internal fun PlayerContextShelf(ref:OnlineRef?,artist:String,origin:PlaybackOrig
                             Icon(Icons.Default.ChevronRight,"Abrir álbum",tint=MaterialTheme.colorScheme.secondary)
                         }
                     }
-                    if(result.albumSongs.isNotEmpty())PlayerRelatedRows(result.albumSongs,canPlay){hit->
-                        val (queue,index)=nativeQueue(result.albumSongs,hit)
+                    if(albumSongs.isNotEmpty())PlayerRelatedRows(albumSongs,canPlay){hit->
+                        val (queue,index)=nativeQueue(albumSongs,hit)
                         onQueue(queue.withOrigin(PlaybackOrigin("album",album.title,album.url,album.credit,album.artwork)),index)
                     }
                 }
                 Text("Músicas relacionadas",fontSize=20.sp,fontWeight=FontWeight.Bold)
-                val visible=filterRecommendedSongs(result.related,hidden)
                 if(visible.isEmpty()&&!busy){
                     Text("Nenhuma sugestão disponível agora.",color=MaterialTheme.colorScheme.onSurfaceVariant)
                     TextButton(onClick={reload++}){Text("Tentar novamente")}
                 }
-                else PlayerRelatedRows(visible,canPlay){hit->
+                else if(visible.isNotEmpty())PlayerRelatedRows(visible,canPlay){hit->
                     val (queue,index)=nativeQueue(visible,hit)
                     onQueue(queue.withOrigin(PlaybackOrigin("related","Relacionadas a "+seed.title,"")),index)
                 }
-            }
         }
     }
     if(artist.isNotBlank())ArtistProfileCard(artist,onOpen={onArtist(primaryArtistName(artist))},fallbackArtwork=seed?.thumbnail,onArtist=onArtist)

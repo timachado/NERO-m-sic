@@ -24,6 +24,8 @@ import org.schabi.newpipe.extractor.channel.ChannelInfo
 internal object NativeMusicCatalog{
     val enabled=true
     private val lock=Mutex()
+    // Playback never queues behind background album, artist or search requests.
+    private val playbackLock=Mutex()
     private var initialized=false
     private data class CachedSearch(val at:Long,val hits:List<NativeMusicHit>)
     private val searchCache=LinkedHashMap<String,CachedSearch>(32,0.75f,true)
@@ -66,7 +68,8 @@ internal object NativeMusicCatalog{
                 val title=item.name.takeIf{it.isNotBlank()}?:return@mapNotNull null
                 NativeMusicHit(id,title,item.uploaderName.orEmpty(),item.duration.coerceAtLeast(0)).also{NeroArtworkSources.record(id,bestArtwork(item.thumbnails));NeroTrackDurations.record("youtube:"+id,it.duration)}
             }.distinctBy{it.id}.take(30)
-            searchCache[cacheKey]=CachedSearch(android.os.SystemClock.elapsedRealtime(),hits)
+            // A transient empty catalog response must not poison retries for 15 minutes.
+            if(hits.isNotEmpty())searchCache[cacheKey]=CachedSearch(android.os.SystemClock.elapsedRealtime(),hits)
             if(searchCache.size>32)searchCache.remove(searchCache.keys.first())
             hits
         }
@@ -86,13 +89,13 @@ internal object NativeMusicCatalog{
                 if(item.name.isBlank()||item.duration<=0)return@mapNotNull null
                 NativeMusicHit(id,item.name,item.uploaderName.orEmpty(),item.duration).also{NeroArtworkSources.record(id,bestArtwork(item.thumbnails));NeroTrackDurations.record("youtube:"+id,it.duration)}
             }.distinctBy{it.id}.take(30)
-            searchCache[key]=CachedSearch(android.os.SystemClock.elapsedRealtime(),rows)
+            if(rows.isNotEmpty())searchCache[key]=CachedSearch(android.os.SystemClock.elapsedRealtime(),rows)
             if(searchCache.size>32)searchCache.remove(searchCache.keys.first())
             rows
         }
     }
     suspend fun resolveVideo(hit:NativeMusicHit,quality:Int=0):MediaItem = withContext(Dispatchers.IO){
-        lock.withLock{
+        playbackLock.withLock{
             initialize()
             require(Regex("[A-Za-z0-9_-]{11}").matches(hit.id))
             val info=StreamInfo.getInfo(ServiceList.YouTube,"https://www.youtube.com/watch?v="+hit.id)
@@ -109,7 +112,7 @@ internal object NativeMusicCatalog{
     }
     // Resolve both tracks from the same catalog response, retaining existing HTTPS source restrictions.
     suspend fun resolveVideoPair(id:String,quality:Int):NeroVideoPair = withContext(Dispatchers.IO){
-        lock.withLock{
+        playbackLock.withLock{
             initialize()
             require(Regex("[A-Za-z0-9_-]{11}").matches(id))
             val info=StreamInfo.getInfo(ServiceList.YouTube,"https://www.youtube.com/watch?v="+id)
@@ -218,7 +221,7 @@ internal object NativeMusicCatalog{
         }
     }
     suspend fun resolve(hit:NativeMusicHit,economical:Boolean=false):MediaItem = withContext(Dispatchers.IO){
-        lock.withLock{
+        playbackLock.withLock{
             initialize()
             require(Regex("[A-Za-z0-9_-]{11}").matches(hit.id))
             val info=StreamInfo.getInfo(ServiceList.YouTube,"https://www.youtube.com/watch?v="+hit.id)

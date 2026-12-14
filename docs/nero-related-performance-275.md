@@ -1,0 +1,3 @@
+# Build 275 — recomendações e latência
+
+Base main comercial 274 com OTA e FCM confirmados. Corrige correspondência de créditos explícitos em colaborações, busca por artistas individuais, entrega parcial de sugestões e separa o resultado do álbum. Evita cache de respostas vazias. Separa o mutex de reprodução do mutex de consultas de catálogo para reduzir espera; preserva seletores, formatos, fallback, ExoPlayer, layout, controles e autenticação. Nenhuma mudança em autoplay, fontes autorizadas, preço, dados ou publicação comercial. Testes novos de colaborações e duos. Ganho real de latência, concorrência do catálogo e sugestões dependem de homologação física. Não afirmar reprodução instantânea.
