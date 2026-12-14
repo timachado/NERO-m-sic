@@ -1,0 +1,3 @@
+# Build 274 — músicas relacionadas
+
+Base 273 validada pelo usuário para vídeo nativo. Nenhuma alteração em player, fontes de mídia, ExoPlayer, reprodução, fila automática, gênero, Supabase ou layout do player. A seção relacionada usava onlineRadio, cuja continuidade exige artista classificado em lista de gêneros, retornando vazio sem busca quando desconhecido. Agora sugestões carregam antes da consulta de álbum e complementam com faixas do mesmo artista quando necessário. Respeita IDs excluídos, deduplicação, músicas ocultadas, limite 8, e botão de nova tentativa. Não altera continuidade automática e não presume gênero por nome. Resultados dependem do catálogo; testes unitários e validação física pendentes. Produção intacta.

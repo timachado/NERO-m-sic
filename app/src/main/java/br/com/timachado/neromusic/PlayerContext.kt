@@ -19,6 +19,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
 
 internal data class PlaybackOrigin(val kind:String,val name:String,val id:String,val artist:String="",val cover:String?=null){
     val displayName:String get()=if(kind=="mix")displayMixLabel(name)else name
@@ -67,16 +68,45 @@ internal fun PlayerLyricsPreview(mediaId:String,title:String,artist:String,posit
         }
     }
 }
+// This fallback is scoped to explicit suggestions, not the autoplay/radio engine.
+// For an unknown genre, use only exact artist credits rather than unrelated search hits.
+internal fun playerRelatedArtistKey(value:String):String =
+    genreKey(value).removeSuffix(" topic").removeSuffix(" oficial").removeSuffix(" official").trim()
+
+internal fun playerRelatedFallback(seed:NativeMusicHit,rows:List<NativeMusicHit>,excluded:Set<String>,limit:Int=8):List<NativeMusicHit>{
+    val artist=playerRelatedArtistKey(seed.artist)
+    if(artist.isBlank()||artist in setOf("unknown","unknown artist","artista desconhecido"))return emptyList()
+    val blocked=(excluded+seed.id).mapNotNull(::recommendationId).toSet()
+    return rows.filter{it.title.isNotBlank()&&it.id !in blocked&&recommendationId(it.id)==it.id&&playerRelatedArtistKey(it.artist)==artist}
+        .distinctBy{it.id}.take(limit.coerceIn(1,8))
+}
+
+private suspend fun loadPlayerRelated(seed:NativeMusicHit,excluded:Set<String>):List<NativeMusicHit>{
+    val primary=try{withTimeoutOrNull(12000L){onlineRadio(seed,excluded)}.orEmpty()}catch(e:CancellationException){throw e}catch(_:Exception){emptyList()}
+    if(primary.size>=8)return primary.take(8)
+    val artist=seed.artist.removeSuffix(" - Topic").trim().take(100)
+    val rows=if(artist.length<3)emptyList()else try{
+        withTimeoutOrNull(12000L){NativeMusicCatalog.search(artist)}.orEmpty()
+    }catch(e:CancellationException){throw e}catch(_:Exception){emptyList()}
+    return (primary+playerRelatedFallback(seed,rows,excluded+primary.map{it.id})).distinctBy{it.id}.take(8)
+}
+
 private data class PlayerDiscovery(val album:NativeCollection?,val albumSongs:List<NativeMusicHit>,val related:List<NativeMusicHit>)
 @Composable
 internal fun PlayerContextShelf(ref:OnlineRef?,artist:String,origin:PlaybackOrigin?,canPlay:Boolean,onAlbum:(NativeCollection)->Unit,onArtist:(String)->Unit,onQueue:(List<MediaItem>,Int)->Unit){
     val seed=ref?.let(::musicHitFromRef)
+    val hidden=rememberHiddenSongs()
     var data by remember(ref?.id,origin){mutableStateOf<PlayerDiscovery?>(null)}
-    var busy by remember(ref?.id,origin){mutableStateOf(false)}
-    LaunchedEffect(ref?.id,origin){
+    var busy by remember(ref?.id,origin){mutableStateOf(true)}
+    var reload by remember(ref?.id,origin){mutableIntStateOf(0)}
+    LaunchedEffect(ref?.id,origin,reload){
         if(seed==null||!NativeMusicCatalog.enabled)return@LaunchedEffect
         busy=true
         try{
+            // Load suggestions independently from album discovery, so a missing
+            // album or a slow album lookup cannot suppress the related section.
+            val initial=loadPlayerRelated(seed,setOf(seed.id))
+            data=PlayerDiscovery(null,emptyList(),initial)
             var matched=origin?.album()
             var tracks=emptyList<NativeMusicHit>()
             if(matched!=null)tracks=NativeMusicCatalog.albumTracks(matched)
@@ -84,11 +114,12 @@ internal fun PlayerContextShelf(ref:OnlineRef?,artist:String,origin:PlaybackOrig
                 val rows=try{NativeMusicCatalog.albumTracks(candidate)}catch(e:CancellationException){throw e}catch(_:Exception){emptyList()}
                 if(rows.any{it.id==seed.id}){matched=candidate;tracks=rows;break}
             }
-            val other=try{onlineRadio(seed,(tracks.map{it.id}+seed.id).toSet()).take(8)}catch(e:CancellationException){throw e}catch(_:Exception){emptyList()}
+            // Do not duplicate the album shelf; retain suggestions if album lookup fails.
+            val excluded=tracks.map{it.id}.toSet()+seed.id
+            val other=initial.filterNot{it.id in excluded}.take(8)
             data=PlayerDiscovery(matched,tracks.filter{it.id!=seed.id}.take(12),other)
         }catch(e:CancellationException){throw e}catch(_:Exception){
-            val other=try{onlineRadio(seed,setOf(seed.id)).take(8)}catch(e:CancellationException){throw e}catch(_:Exception){emptyList()}
-            data=PlayerDiscovery(null,emptyList(),other)
+            if(data==null)data=PlayerDiscovery(null,emptyList(),emptyList())
         }finally{busy=false}
     }
     if(seed!=null&&NativeMusicCatalog.enabled){
@@ -109,9 +140,13 @@ internal fun PlayerContextShelf(ref:OnlineRef?,artist:String,origin:PlaybackOrig
                     }
                 }
                 Text("Músicas relacionadas",fontSize=20.sp,fontWeight=FontWeight.Bold)
-                if(result.related.isEmpty())Text("Nenhuma sugestão disponível agora.",color=MaterialTheme.colorScheme.onSurfaceVariant)
-                else PlayerRelatedRows(result.related,canPlay){hit->
-                    val (queue,index)=nativeQueue(result.related,hit)
+                val visible=filterRecommendedSongs(result.related,hidden)
+                if(visible.isEmpty()&&!busy){
+                    Text("Nenhuma sugestão disponível agora.",color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton(onClick={reload++}){Text("Tentar novamente")}
+                }
+                else PlayerRelatedRows(visible,canPlay){hit->
+                    val (queue,index)=nativeQueue(visible,hit)
                     onQueue(queue.withOrigin(PlaybackOrigin("related","Relacionadas a "+seed.title,"")),index)
                 }
             }
