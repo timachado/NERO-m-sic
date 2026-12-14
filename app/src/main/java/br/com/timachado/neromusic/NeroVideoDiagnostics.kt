@@ -36,7 +36,7 @@ internal object NeroVideoDiagnostics{
     fun clear(){state.value=null}
     fun record(id:String,quality:Int,error:PlaybackException){
         val chain=generateSequence<Throwable>(error){it.cause}.take(12).toList()
-        val http=chain.filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode?.takeIf{it in 100..599}
+        val http=neroVideoHttpStatus(chain)
         val noFormat=chain.any{it is NeroCompatibleVideoUnavailable}
         val network=chain.any{it is SocketTimeoutException||it is UnknownHostException}
         state.value=NeroVideoDiagnostic(id,quality,neroVideoFailure(error.errorCode,noFormat,http,network),error.errorCode,http)
@@ -46,3 +46,23 @@ internal object NeroVideoDiagnostics{
 // Only one native fallback, while the selected video still has explicit play intent.
 internal fun neroNativeSplitFallbackAllowed(missingCombined:Boolean,alreadySplit:Boolean,playRequested:Boolean):Boolean =
     missingCombined&&!alreadySplit&&playRequested
+
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+internal fun neroVideoHttpStatus(chain:List<Throwable>):Int? =
+    chain.filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode?.takeIf{it in 100..599}
+
+// One attempt per selected item/quality/index, not per failure or buffering event.
+internal data class NeroVideoSelection(val mediaId:String,val quality:Int,val index:Int)
+internal class NeroVideoRetryBudget{
+    private var selected:NeroVideoSelection?=null
+    private var used=false
+    fun select(selection:NeroVideoSelection?){
+        if(selected!=selection){selected=selection;used=false}
+    }
+    fun tryUse(selection:NeroVideoSelection,http:Int?,playRequested:Boolean):Boolean{
+        select(selection)
+        if(used||http!=403||!playRequested)return false
+        used=true
+        return true
+    }
+}

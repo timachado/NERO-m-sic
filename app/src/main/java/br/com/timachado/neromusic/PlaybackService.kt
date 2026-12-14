@@ -12,6 +12,8 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.FilteringMediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.common.MediaItem
 import android.net.Uri
 import kotlinx.coroutines.runBlocking
@@ -92,15 +94,26 @@ class PlaybackService : MediaLibraryService() {
         // Recovery: use the original Media3 renderer and audio sink.
         NeroPlaybackAccess.update(null,false)
         val defaultFactory=DefaultMediaSourceFactory(this).setDataSourceFactory(dataSource)
+        // A denied request is not retried repeatedly by the progressive loader.
+        // The existing normal prepare path may be attempted once for the same selection.
+        val videoFactory=DefaultMediaSourceFactory(this).setDataSourceFactory(dataSource)
+            .setLoadErrorHandlingPolicy(object:DefaultLoadErrorHandlingPolicy(){
+                override fun getRetryDelayMsFor(loadErrorInfo:LoadErrorHandlingPolicy.LoadErrorInfo):Long{
+                    val chain=generateSequence<Throwable>(loadErrorInfo.exception){it.cause}.take(12).toList()
+                    if(neroVideoHttpStatus(chain) in setOf(401,403)||chain.any{it is NeroCompatibleVideoUnavailable})return C.TIME_UNSET
+                    return super.getRetryDelayMsFor(loadErrorInfo)
+                }
+            })
         val nativeFactory=object:MediaSource.Factory by defaultFactory{
             override fun createMediaSource(mediaItem:MediaItem):MediaSource{
                 val uri=mediaItem.localConfiguration?.uri
-                if(BuildConfig.NERO_TV_EXPERIMENT||uri==null||uri.scheme!="nero-music"||uri.host!="video"||uri.getQueryParameter("split")!="1")
+                if(BuildConfig.NERO_TV_EXPERIMENT||uri==null||uri.scheme!="nero-music"||uri.host!="video")
                     return defaultFactory.createMediaSource(mediaItem)
+                if(uri.getQueryParameter("split")!="1")return videoFactory.createMediaSource(mediaItem)
                 val audioUri=uri.buildUpon().authority("video-audio").build()
                 val audioItem=mediaItem.buildUpon().setUri(audioUri).build()
-                val picture=FilteringMediaSource(defaultFactory.createMediaSource(mediaItem),C.TRACK_TYPE_VIDEO)
-                val sound=FilteringMediaSource(defaultFactory.createMediaSource(audioItem),C.TRACK_TYPE_AUDIO)
+                val picture=FilteringMediaSource(videoFactory.createMediaSource(mediaItem),C.TRACK_TYPE_VIDEO)
+                val sound=FilteringMediaSource(videoFactory.createMediaSource(audioItem),C.TRACK_TYPE_AUDIO)
                 return MergingMediaSource(true,true,picture,sound)
             }
         }
@@ -132,8 +145,14 @@ class PlaybackService : MediaLibraryService() {
         }
         replaySampler=NeroReplaySampler(applicationContext,player,timerScope)
         NeroVideoDiagnostics.clear()
+        val videoRetry=NeroVideoRetryBudget()
+        fun currentVideoSelection():NeroVideoSelection?{
+            val item=player.currentMediaItem?:return null
+            return if(item.isNeroVideo())NeroVideoSelection(item.mediaId,item.videoQuality(),player.currentMediaItemIndex) else null
+        }
         player.addListener(object:Player.Listener{
             override fun onEvents(p:Player,events:Player.Events){
+                videoRetry.select(currentVideoSelection())
                 val item=p.currentMediaItem
                 val diagnostic=NeroVideoDiagnostics.current.value
                 if(diagnostic!=null&&(item==null||item.mediaId!=diagnostic.mediaId||!item.isNeroVideo()||item.videoQuality()!=diagnostic.quality||p.playbackState==Player.STATE_READY)){
@@ -145,12 +164,15 @@ class PlaybackService : MediaLibraryService() {
                 if(item!=null&&item.isNeroVideo())NeroVideoDiagnostics.record(item.mediaId,item.videoQuality(),error)
                 else NeroVideoDiagnostics.clear()
                 synchronized(resolved){resolved.clear()}
-                timerScope.launch(Dispatchers.IO){synchronized(videoPairs){videoPairs.clear()}}
+                val clearVideoCache=timerScope.launch(Dispatchers.IO){synchronized(videoPairs){videoPairs.clear()}}
                 if(BuildConfig.NERO_TV_EXPERIMENT)NeroWebVideoCaster.clearSources()
                 // Restore the original single-source native path. Retry once with
                 // separated tracks only when the source lacks a combined format.
                 val uri=item?.localConfiguration?.uri
-                val missingCombined=generateSequence<Throwable>(error){it.cause}.take(12).any{it is NeroCompatibleVideoUnavailable}
+                val chain=generateSequence<Throwable>(error){it.cause}.take(12).toList()
+                val missingCombined=chain.any{it is NeroCompatibleVideoUnavailable}
+                val http=neroVideoHttpStatus(chain)
+                val selection=currentVideoSelection()
                 if(!BuildConfig.NERO_TV_EXPERIMENT&&item!=null&&item.isNeroVideo()&&uri!=null&&
                     uri.scheme=="nero-music"&&uri.host=="video"&&
                     neroNativeSplitFallbackAllowed(missingCombined,uri.getQueryParameter("split")=="1",player.playWhenReady)&&
@@ -159,6 +181,7 @@ class PlaybackService : MediaLibraryService() {
                     val position=player.currentPosition.coerceAtLeast(0L)
                     timerScope.launch{
                         // Never re-enter the player from its error callback.
+                        clearVideoCache.join()
                         delay(1L)
                         if(player.currentMediaItem!=item||player.currentMediaItemIndex!=index||
                             player.playerError!==error||!player.playWhenReady||TogetherFollowerPlayback.owns(player)||
@@ -170,6 +193,20 @@ class PlaybackService : MediaLibraryService() {
                         player.setMediaItems(queue,index,position)
                         player.prepare()
                         player.playWhenReady=true
+                    }
+                }else if(!BuildConfig.NERO_TV_EXPERIMENT&&item!=null&&uri?.scheme=="nero-music"&&uri.host=="video"&&
+                    selection!=null&&!TogetherFollowerPlayback.owns(player)&&
+                    videoRetry.tryUse(selection,http,player.playWhenReady)){
+                    // One normal retry, same selected item, position, permissions and source path.
+                    // Never switch source/identity or retry a continuing denial automatically.
+                    timerScope.launch{
+                        clearVideoCache.join()
+                        delay(250L)
+                        if(currentVideoSelection()!=selection||player.currentMediaItem!=item||
+                            player.playerError!==error||player.playbackState!=Player.STATE_IDLE||
+                            !player.playWhenReady||TogetherFollowerPlayback.owns(player))return@launch
+                        NeroVideoDiagnostics.clear()
+                        player.prepare()
                     }
                 }
                 // Do not log URLs, credentials, titles or identifiers.
