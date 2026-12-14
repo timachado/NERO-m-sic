@@ -84,3 +84,31 @@ internal fun retryNeroVideo(player:Player,expectedId:String,quality:Int){
 // Selecting Video explicitly starts the same track; quality changes and returning to audio preserve playback intent.
 internal fun neroVideoSwitchShouldPlay(wasVideo:Boolean,targetVideo:Boolean,wasPlaying:Boolean):Boolean =
     wasPlaying||(!wasVideo&&targetVideo)
+
+
+// Recover the already requested online audio selection once. Permanent access
+// denial, unavailable files and decoder failures are not retried automatically.
+internal fun neroAudioLoadRetryable(code:Int,http:Int?,io:Boolean,security:Boolean):Boolean{
+    if(security)return false
+    if(http!=null)return http==408||http in 500..599
+    return when(code){
+        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT->true
+        PlaybackException.ERROR_CODE_IO_UNSPECIFIED->io
+        else->false
+    }
+}
+internal data class NeroAudioSelection(val mediaId:String,val index:Int)
+internal class NeroAudioRetryBudget{
+    private var selection:NeroAudioSelection?=null
+    private var used=false
+    fun select(next:NeroAudioSelection?){
+        if(selection!=next){selection=next;used=false}
+    }
+    fun tryUse(next:NeroAudioSelection,code:Int,http:Int?,io:Boolean,security:Boolean,playRequested:Boolean):Boolean{
+        select(next)
+        if(used||!playRequested||!neroAudioLoadRetryable(code,http,io,security))return false
+        used=true
+        return true
+    }
+}

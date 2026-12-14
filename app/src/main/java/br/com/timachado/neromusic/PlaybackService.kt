@@ -146,6 +146,13 @@ class PlaybackService : MediaLibraryService() {
         replaySampler=NeroReplaySampler(applicationContext,player,timerScope)
         NeroVideoDiagnostics.clear()
         val videoRetry=NeroVideoRetryBudget()
+        val audioRetry=NeroAudioRetryBudget()
+        fun currentAudioSelection():NeroAudioSelection?{
+            val item=player.currentMediaItem?:return null
+            val uri=item.localConfiguration?.uri?:return null
+            return if(!item.isNeroVideo()&&uri.scheme=="nero-music"&&uri.host=="track"&&
+                item.mediaId.startsWith("youtube:"))NeroAudioSelection(item.mediaId,player.currentMediaItemIndex) else null
+        }
         fun currentVideoSelection():NeroVideoSelection?{
             val item=player.currentMediaItem?:return null
             return if(item.isNeroVideo())NeroVideoSelection(item.mediaId,item.videoQuality(),player.currentMediaItemIndex) else null
@@ -153,6 +160,7 @@ class PlaybackService : MediaLibraryService() {
         player.addListener(object:Player.Listener{
             override fun onEvents(p:Player,events:Player.Events){
                 videoRetry.select(currentVideoSelection())
+                audioRetry.select(currentAudioSelection())
                 val item=p.currentMediaItem
                 val diagnostic=NeroVideoDiagnostics.current.value
                 if(diagnostic!=null&&(item==null||item.mediaId!=diagnostic.mediaId||!item.isNeroVideo()||item.videoQuality()!=diagnostic.quality||p.playbackState==Player.STATE_READY)){
@@ -206,6 +214,23 @@ class PlaybackService : MediaLibraryService() {
                             player.playerError!==error||player.playbackState!=Player.STATE_IDLE||
                             !player.playWhenReady||TogetherFollowerPlayback.owns(player))return@launch
                         NeroVideoDiagnostics.clear()
+                        player.prepare()
+                    }
+                }
+                // Online audio: retry one ordinary prepare of the same item after a
+                // recoverable load error, including automatic queue transitions.
+                // No source substitution, skipped track, altered permissions or play() call.
+                val audioSelection=currentAudioSelection()
+                if(audioSelection!=null&&item!=null&&!TogetherFollowerPlayback.owns(player)&&
+                    NeroSleepTimer.deadline.value?.let{it<=android.os.SystemClock.elapsedRealtime()}!=true&&
+                    audioRetry.tryUse(audioSelection,error.errorCode,http,
+                        chain.any{it is IOException},chain.any{it is SecurityException},player.playWhenReady)){
+                    timerScope.launch{
+                        delay(350L)
+                        if(currentAudioSelection()!=audioSelection||player.currentMediaItem!=item||
+                            player.playerError!==error||player.playbackState!=Player.STATE_IDLE||
+                            !player.playWhenReady||TogetherFollowerPlayback.owns(player)||
+                            NeroSleepTimer.deadline.value?.let{it<=android.os.SystemClock.elapsedRealtime()}==true)return@launch
                         player.prepare()
                     }
                 }
