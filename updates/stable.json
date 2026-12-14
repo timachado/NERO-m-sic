@@ -2,10 +2,10 @@
   "applicationId": "br.com.timachado.neromusic",
   "channel": "stable",
   "published": true,
-  "versionCode": 261,
-  "versionName": "1.4.20",
-  "downloadUrl": "https://github.com/timachado/NERO-m-sic/releases/download/v1.4.20/NERO-Music.apk",
-  "sha256": "af5bc48f0f50ae6b84a62d6002777629e15eab802dec848b72b61be192c240de",
-  "publishedAt": "2026-12-12T08:32:52Z",
-  "releaseNotes": "• NERO Studio 2.0 — Signature Edition: 16 temas fixos e dois modos de personalização; os sete temas originais preservados. Obsidian Gold, preto absoluto e dourado, é o destaque da coleção.\n• Novos temas Emerald Beat, Cyber Neon, Silver Titanium, Sunset Flow, Crimson Blood, Royal Sapphire, Phantom AMOLED e Rose Diamond. Aurora Neon, Phantom AMOLED e Sunset Flow disponíveis no Free autenticado; demais temas Premium.\n• Chameleon adapta as cores do player à capa; Custom permite escolher cores principal e secundária. Novo seletor em grade, categorias, favoritos e prévia antes de aplicar.\n• Tema global ou somente player, iluminação ambiente, ondas decorativas e modo econômico. Sem captura de áudio ou novas permissões. Visualizador de áudio real não incluído.\n• Adaptive Intelligence, Smart Focus, autoplay por gênero, controles de 10 segundos e demais recursos preservados. Sem aumento de preço.\n"
+  "versionCode": 274,
+  "versionName": "1.4.33",
+  "downloadUrl": "https://github.com/timachado/NERO-m-sic/releases/download/v1.4.33/NERO-Music.apk",
+  "sha256": "3415f5728a0e5f27a2bd59606044a94b428f1fedb8d308cdef65e0b3465e4bb9",
+  "publishedAt": "2026-12-14T01:06:57Z",
+  "releaseNotes": "• Reprodução de vídeos restaurada no player nativo do NERO Music, com os controles originais de Música/Vídeo, tela cheia e janela flutuante, sem encaminhamento automático ao YouTube.\n• Melhorada a compatibilidade de fontes de vídeo: reprodução combinada como primeira opção e recuperação nativa com áudio e vídeo separados quando disponível.\n• Músicas relacionadas restauradas para artistas não classificados na lista interna de gêneros, com sugestões do mesmo artista e nova tentativa em caso de falha.\n• Continuidade por gênero, player musical, interface e funcionalidades existentes preservados.\n• Build 274 homologada no aparelho pelo proprietário e aprovada nos testes automatizados. A disponibilidade de vídeos e sugestões depende do catálogo de origem.\n"
 }
