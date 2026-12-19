@@ -81,6 +81,7 @@ internal fun NeroTogetherShelf(canPlay:Boolean,onQueue:(List<MediaItem>,Int)->Un
         var roomFresh by remember{mutableStateOf(false)}
         var title by remember{mutableStateOf("")}
         var code by remember{mutableStateOf(bookmark.orEmpty())}
+        var confirmClose by remember{mutableStateOf<String?>(null)}
         var resumeCode by remember{mutableStateOf(bookmark)}
         var query by remember{mutableStateOf("")}
         var results by remember{mutableStateOf(emptyList<NativeMusicHit>())}
@@ -97,6 +98,7 @@ internal fun NeroTogetherShelf(canPlay:Boolean,onQueue:(List<MediaItem>,Int)->Un
                     val updated=togetherCommand(context,owner,action,id,name,video,artist)
                     if(active()){
                         room=updated
+                        if(updated==null){code="";confirmClose=null}
                         roomFresh=updated!=null
                         resumeCode=updated?.id
                         TogetherBookmark.update(owner,resumeCode)
@@ -151,6 +153,17 @@ internal fun NeroTogetherShelf(canPlay:Boolean,onQueue:(List<MediaItem>,Int)->Un
         LaunchedEffect(open,uid){
             if(open&&room==null&&resumeCode!=null&&active())resumeCode?.let{command("read",it)}
         }
+        if(open&&confirmClose!=null&&confirmClose==room?.id&&room?.host==true){
+            AlertDialog(onDismissRequest={confirmClose=null},
+                title={Text("Encerrar a sala?")},
+                text={Text("Todos os participantes perderão o acesso à fila e à sincronização.")},
+                confirmButton={TextButton(enabled=!busy,onClick={
+                    val id=confirmClose
+                    confirmClose=null
+                    if(id!=null&&room?.id==id&&room?.host==true)command("close",id)
+                }){Text("Encerrar para todos")}},
+                dismissButton={TextButton(onClick={confirmClose=null}){Text("Cancelar")}})
+        }
         if(open)AlertDialog(onDismissRequest={if(!busy)open=false},title={Text("NERO Together")},text={
             Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 if(uid==null)Text("Entre com Google para participar de salas privadas.")
@@ -162,12 +175,22 @@ internal fun NeroTogetherShelf(canPlay:Boolean,onQueue:(List<MediaItem>,Int)->Un
                     }
                     OutlinedTextField(title,{title=it.take(80)},label={Text("Nome da sala")},singleLine=true,enabled=!busy)
                     Button(enabled=!busy&&title.isNotBlank(),onClick={command("create",UUID.randomUUID().toString().replace("-",""),title.trim())}){Text("Criar sala")}
-                    OutlinedTextField(code,{code=it.take(32)},label={Text("Código de convite")},singleLine=true,enabled=!busy)
+                    OutlinedTextField(code,{code=togetherInviteCode(it)?:it.take(513)},label={Text("Cole o convite ou o código")},maxLines=3,enabled=!busy)
                     OutlinedButton(enabled=!busy&&togetherCode(code)!=null,onClick={togetherCode(code)?.let{command("join",it)}}){Text("Entrar na sala")}
                 }else{
                     val current=room!!
                     Text(current.title,fontWeight=FontWeight.Bold)
                     Text("${current.members}/12 participantes · sala privada por até 24 h",fontSize=12.sp)
+                    OutlinedButton(enabled=roomFresh&&!busy,onClick={
+                        if(active()&&roomFresh&&room?.id==current.id){
+                            val share=android.content.Intent(android.content.Intent.ACTION_SEND).apply{
+                                type="text/plain"
+                                putExtra(android.content.Intent.EXTRA_TEXT,togetherInvite(current.id))
+                            }
+                            try{context.startActivity(android.content.Intent.createChooser(share,"Convidar para a sala"))}
+                            catch(_:android.content.ActivityNotFoundException){notice="Copie o código para enviar o convite."}
+                        }
+                    }){Text("Compartilhar convite")}
                     TextButton(onClick={
                         val clipboard=context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         clipboard.setPrimaryClip(ClipData.newPlainText("Convite NERO Together",current.id));notice="Código copiado."
@@ -236,26 +259,35 @@ internal fun NeroTogetherShelf(canPlay:Boolean,onQueue:(List<MediaItem>,Int)->Un
                         }
                     }
                     var mine by remember(current.id){mutableStateOf(false)}
+                    var filter by remember(current.id){mutableStateOf("")}
                     val voted=current.songs.filter{it.voted}
+                    val visibleSongs=remember(current.songs,filter,mine){togetherQueueFilter(current.songs,mine,filter)}
+                    if(!roomFresh)Text("Fila desatualizada. Toque em Atualizar para tentar novamente.",color=MaterialTheme.colorScheme.error)
+                    if(current.songs.isNotEmpty()||filter.isNotEmpty()){
+                        OutlinedTextField(filter,{filter=it.take(80)},singleLine=true,
+                            label={Text("Filtrar fila por música ou artista")},
+                            trailingIcon={if(filter.isNotEmpty())TextButton(onClick={filter=""}){Text("Limpar")}})
+                    }
                     Text("Fila compartilhada · "+current.songs.size+" faixas",fontWeight=FontWeight.Medium)
                     FilterChip(selected=mine,onClick={mine=!mine},label={Text("Meus votos ("+voted.size+")")})
                     if(mine&&voted.isEmpty())Text("Você ainda não votou. Desmarque o filtro para ver a fila.",fontSize=12.sp)
+                    if(filter.isNotBlank()&&visibleSongs.isEmpty()&&(!mine||voted.isNotEmpty()))Text("Nenhuma faixa encontrada na fila.",fontSize=12.sp)
                     LazyColumn(Modifier.heightIn(max=180.dp)){
-                        items(if(mine)voted else current.songs,key={it.hit.id}){song->
+                        items(visibleSongs,key={it.hit.id}){song->
                             Row(verticalAlignment=Alignment.CenterVertically){
                                 Column(Modifier.weight(1f)){Text(song.hit.title,fontSize=13.sp);Text(displayArtistName(song.hit.artist),fontSize=11.sp,color=Color.LightGray)}
                                 TextButton(enabled=!busy,onClick={command(if(song.voted)"unvote" else "vote",current.id,video=song.hit.id)}){Text((if(song.voted)"✓ " else "+ ")+song.votes)}
                             }
                         }
                     }
-                    if(livePlayer!=null&&uid!=null)NeroTogetherLive(current,requireNotNull(uid),livePlayer)
+                    if(livePlayer!=null&&uid!=null)NeroTogetherLive(current,requireNotNull(uid),livePlayer,roomFresh&&!busy)
                     Text("A fila é compartilhada; a reprodução individual também está disponível.",fontSize=11.sp,color=Color.LightGray)
                     Button(enabled=canPlay&&roomFresh&&current.songs.isNotEmpty()&&!busy,onClick={
                         if(active()&&roomFresh){onQueue(current.songs.map{it.hit.queueItem()}.withOrigin(PlaybackOrigin("mix","NERO Together","")),0);open=false}
                     }){Text("Reproduzir fila completa")}
                     Row{
                         TextButton(enabled=!busy,onClick={command("read",current.id)}){Text("Atualizar")}
-                        TextButton(enabled=!busy,onClick={command(if(current.host)"close" else "leave",current.id)}){Text(if(current.host)"Encerrar sala" else "Sair da sala")}
+                        TextButton(enabled=!busy,onClick={if(current.host)confirmClose=current.id else command("leave",current.id)}){Text(if(current.host)"Encerrar sala" else "Sair da sala")}
                     }
                 }
                 // Reserve the progress slot so a user action does not resize the dialog.
