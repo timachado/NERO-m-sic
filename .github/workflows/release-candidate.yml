@@ -144,6 +144,13 @@ jobs:
           else
             gradle :app:assembleRelease :app:lintRelease :app:testReleaseUnitTest --no-daemon
           fi
+          python3 - <<'PY'
+          import pathlib,xml.etree.ElementTree as ET
+          files=list(pathlib.Path('app/build/test-results/testReleaseUnitTest').glob('TEST-*.xml'))
+          suites=[ET.parse(p).getroot() for p in files]
+          assert any('NeroAudioRecoveryTest' in s.get('name','') for s in suites)
+          print('Release unit tests:', sum(int(s.get('tests','0')) for s in suites), 'skipped:', sum(int(s.get('skipped','0')) for s in suites))
+          PY
       - name: Report lint errors on failed build
         if: failure()
         shell: bash
