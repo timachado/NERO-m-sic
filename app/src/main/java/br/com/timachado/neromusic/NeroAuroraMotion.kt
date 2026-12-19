@@ -36,7 +36,12 @@ internal fun NeroAuroraBackdrop(tone:Color,playing:Boolean,modifier:Modifier=Mod
     }
     LaunchedEffect(playing,visible){
         if(playing&&visible){
-            while(true){phase.animateTo(1f,tween(4800));phase.animateTo(0f,tween(4800))}
+            while(true){
+                // Yield even if Android disables animator duration.
+                withFrameNanos { }
+                phase.animateTo(1f,tween(4800))
+                phase.animateTo(0f,tween(4800))
+            }
         }
     }
     Canvas(modifier){

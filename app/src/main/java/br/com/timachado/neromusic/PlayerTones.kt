@@ -36,10 +36,10 @@ internal fun coverTone(bitmap:Bitmap):Color{
 @Composable
 internal fun rememberPlayerTones(track:Track?,remoteCover:String?):Color{
     val context=LocalContext.current
-    var tone by remember(track?.uri,remoteCover){mutableStateOf(fallback)}
+    var tone by remember{mutableStateOf(fallback)}
     LaunchedEffect(track?.uri,remoteCover){
         try{
-            tone=withContext(Dispatchers.IO){
+            val resultTone=withContext(Dispatchers.IO){
                 val bitmap=if(track!=null)artwork(context,track,64)
                 else if(!remoteCover.isNullOrBlank()){
                     val result=context.imageLoader.execute(ImageRequest.Builder(context).data(remoteCover).size(64).allowHardware(false).build())
@@ -47,6 +47,7 @@ internal fun rememberPlayerTones(track:Track?,remoteCover:String?):Color{
                 }else null
                 bitmap?.let(::coverTone)?:fallback
             }
+            tone=resultTone
         }catch(e:CancellationException){throw e}catch(_:Exception){tone=fallback}
     }
     val animated by animateColorAsState(tone,tween(500),label="coverTone")

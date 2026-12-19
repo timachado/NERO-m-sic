@@ -62,6 +62,9 @@ internal fun ImmersivePlayer(
         FullscreenClip(videoPlayer,title,artist,position,duration,playing,videoQuality,error,onVideoQuality,onSeek,onPlayPause,onPrevious,onNext,onClose={fullscreen=false},onAudio={fullscreen=false;onVideoToggle()},pipSupported=pipSupported,onPip=onPip,favorite=favorite,canFavorite=canSave,onFavorite=onFavorite,fullControls=fullControls,nextAvailable=nextAvailable,expectedMediaId=mediaId)
         return
     }
+    var stage by rememberSaveable{mutableStateOf(false)}
+    LaunchedEffect(videoMode,error){if(videoMode||error!=null)stage=false}
+    val playerScroll=rememberScrollState()
     val studio=LocalNeroStudioSettings.current
     val appearance=studio.theme
     // Static themes need no cover-color loading while a video prepares.
@@ -158,7 +161,11 @@ internal fun ImmersivePlayer(
         val compact=maxHeight<780.dp
         val narrowControls=maxWidth<380.dp
         val coverSize=minOf(maxWidth-36.dp,480.dp).coerceAtLeast(1.dp)
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=18.dp,vertical=6.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(if(compact)6.dp else 9.dp)){
+        if(stage&&!videoMode&&error==null){
+            NeroStage(track,remoteCover,title,artist,playing,ready,position,duration,ready&&fullControls,
+                ready&&nextAvailable,studio.eco,{stage=false},onPrevious,onPlayPause,onNext,
+                {stage=false;onLyrics()},{stage=false;onQueue()},clock(position),clock(duration))
+        }else Column(Modifier.fillMaxSize().verticalScroll(playerScroll).padding(horizontal=18.dp,vertical=6.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(if(compact)6.dp else 9.dp)){
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                 IconButton(onClick=onClose){Icon(Icons.Default.KeyboardArrowDown,"Minimizar player")}
                 Column(Modifier.weight(1f).then(if(origin!=null)Modifier.clickable{onOriginClick(origin)}else Modifier),horizontalAlignment=Alignment.CenterHorizontally){
@@ -227,8 +234,13 @@ internal fun ImmersivePlayer(
                 Box(Modifier.size(coverSize).shadow(10.dp,shape).background(panel,shape)
                     .border(2.dp,Brush.linearGradient(listOf(neon,aqua,neon)),shape)
                     .clip(shape).padding(2.dp).clip(RoundedCornerShape(20.dp)),contentAlignment=Alignment.Center){
-                    if(remoteCover!=null&&track==null)NeroArtwork(model=remoteCover,contentDescription="Capa da faixa",contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize(),large=true)
-                    else LocalArtwork(track,Modifier.fillMaxSize(),large=true)
+                    NeroStageArt(track,remoteCover,!studio.eco,Modifier.fillMaxSize())
+                    if(!videoMode&&ready&&error==null){
+                        FilledIconButton(onClick={stage=true},modifier=Modifier.align(Alignment.BottomEnd).padding(8.dp).size(48.dp),
+                            colors=IconButtonDefaults.filledIconButtonColors(containerColor=Color.Black.copy(alpha=.68f),contentColor=Color.White)){
+                            Icon(Icons.Default.Fullscreen,"Abrir modo Palco")
+                        }
+                    }
                 }
             }
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
