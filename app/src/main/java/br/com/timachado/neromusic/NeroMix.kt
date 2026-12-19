@@ -30,6 +30,7 @@ internal class NeroMix(
     private val scope: CoroutineScope
 ) : Player.Listener {
     private val prefs = options.prefs
+    private val playbackPrefs = context.getSharedPreferences("nero_playback", Context.MODE_PRIVATE)
     private var tail: ExoPlayer? = null
     private var job: Job? = null
     private var expected: MediaItem? = null
@@ -39,7 +40,8 @@ internal class NeroMix(
     private var switching = false
     private var preload = false
     private var attempted = false
-    private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+    private val listener = SharedPreferences.OnSharedPreferenceChangeListener { source, key ->
+        if (source === playbackPrefs && key != null && key != "economical_streaming") return@OnSharedPreferenceChangeListener
         options.normalize = prefs.getBoolean("level", false)
         reset()
         update()
@@ -47,6 +49,7 @@ internal class NeroMix(
 
     init {
         prefs.registerOnSharedPreferenceChangeListener(listener)
+        playbackPrefs.registerOnSharedPreferenceChangeListener(listener)
         player.addListener(this)
         update()
     }
@@ -80,7 +83,8 @@ internal class NeroMix(
             if (player.currentMediaItem != expected || restricted()) reset()
             return
         }
-        if (!allowed || !player.isPlaying || !player.isCurrentMediaItemSeekable || next() != expected && job != null) {
+        if (job != null && (next() != expected || origin != player.currentMediaItem)) reset()
+        if (!allowed || !player.isPlaying || !player.isCurrentMediaItemSeekable) {
             reset()
             return
         }
@@ -172,6 +176,7 @@ internal class NeroMix(
 
     fun close() {
         prefs.unregisterOnSharedPreferenceChangeListener(listener)
+        playbackPrefs.unregisterOnSharedPreferenceChangeListener(listener)
         player.removeListener(this)
         reset()
     }

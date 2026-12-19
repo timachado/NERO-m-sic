@@ -31,7 +31,7 @@ internal class NeroLevel {
 private class LevelProcessor(val enabled: () -> Boolean) : BaseAudioProcessor() {
     private val level = NeroLevel()
     override fun onConfigure(inputAudioFormat: AudioFormat): AudioFormat =
-        if (inputAudioFormat.encoding == C.ENCODING_PCM_16) inputAudioFormat else AudioFormat.NOT_SET
+        if (inputAudioFormat.encoding == C.ENCODING_PCM_16BIT) inputAudioFormat else AudioFormat.NOT_SET
 
     override fun onFlush() = level.reset()
     override fun queueInput(inputBuffer: ByteBuffer) {
@@ -69,7 +69,7 @@ internal class NeroSoundFactory(context: Context, private val enabled: () -> Boo
     override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioOutputPlaybackParams: Boolean) =
         DefaultAudioSink.Builder(context)
             .setEnableFloatOutput(enableFloatOutput)
-            .setEnableAudioTrackPlaybackParams(enableAudioOutputPlaybackParams)
+            .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
             .setAudioProcessors(arrayOf(LevelProcessor(enabled)))
             .build()
 }
