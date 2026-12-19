@@ -29,6 +29,13 @@ class NeroAudioRecoveryTest {
         NeroAudioReport.clear()
         assertNull(NeroAudioReport.message("a",2004))
     }
+    @Test fun noPrivateSourceDetails(){
+        val cause=NeroNoAudioStream()
+        val chain=listOf(NeroAudioResolveFailure(cause),cause)
+        assertTrue(neroSourceDetail(chain).contains("Sem formato"))
+        assertTrue(neroAudioReason(2004,403,false,false).contains("Media3 2004"))
+        assertEquals("",neroSourceDetail(listOf(Exception("hidden"))))
+    }
     @Test fun onlyStableSameTrackRenewsRetry(){
         val budget=NeroAudioRetryBudget()
         val a=NeroAudioSelection("a",0)

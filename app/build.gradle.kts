@@ -11,8 +11,8 @@ android {
         applicationId = "br.com.timachado.neromusic"
         minSdk = 26
         targetSdk = 35
-        versionCode = 283
-        versionName = "2.0.1"
+        versionCode = 284
+        versionName = "2.0.2"
         buildConfigField("boolean", "FULL_FEATURES", "true")
         // TV casting remains on experiment/nero-tv-build-197, not in commercial builds.
         buildConfigField("boolean", "NERO_TV_EXPERIMENT", "false")
@@ -53,7 +53,7 @@ configurations.configureEach {
 dependencies {
     implementation("com.google.android.gms:play-services-cast-framework:21.5.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
-    implementation("com.github.teamnewpipe:newpipeextractor:0.26.5")
+    implementation("com.github.teamnewpipe:newpipeextractor:0.27.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     testImplementation("junit:junit:4.13.2")
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
@@ -71,8 +71,8 @@ dependencies {
     implementation("androidx.compose.animation:animation")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
-    // Keep the player, UI and session on the same stable release.
-    val media3Version = "1.11.1"
+    // Keep the player, UI and session on the same candidate release for 284 QA.
+    val media3Version = "1.12.0-rc01"
     implementation("androidx.media3:media3-exoplayer:$media3Version")
     implementation("androidx.media3:media3-session:$media3Version")
     implementation("androidx.media3:media3-ui:$media3Version")

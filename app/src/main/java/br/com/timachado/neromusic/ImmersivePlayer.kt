@@ -325,7 +325,7 @@ internal fun ImmersivePlayer(
             if(deadline!=null)Text("Pausar em "+clock(remaining),color=neon,fontSize=12.sp)
             if(canRadio)OutlinedButton(onClick=onRadio,enabled=ready&&!radioBusy){Icon(Icons.Default.Radio,null);Spacer(Modifier.width(8.dp));Text("Rádio desta faixa")}
             error?.let{
-                Text(if(videoMode)"Vídeo indisponível. Tente novamente ou volte à música." else "Não foi possível tocar esta música. Tente novamente.",color=MaterialTheme.colorScheme.error)
+                Text(if(videoMode)"Vídeo indisponível. Tente novamente ou volte à música." else it,color=MaterialTheme.colorScheme.error)
                 OutlinedButton(enabled=ready,onClick=onRetry,modifier=Modifier.fillMaxWidth()){Text("Tentar novamente")}
                 if(videoMode)OutlinedButton(onClick=onVideoToggle){Text("Voltar para música")}
             }

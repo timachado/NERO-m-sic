@@ -297,7 +297,7 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
                 shuffle = p.shuffleModeEnabled
                 repeat = p.repeatMode
                 playbackError = p.playerError?.let {
-                    NeroAudioReport.message(nextId,it.errorCode) ?: neroPlaybackErrorMessage(it.errorCode)
+                    NeroAudioReport.message(nextId,it.errorCode) ?: neroAudioReason(it.errorCode,null,false,false)
                 }
             }
             val listener=object:Player.Listener{

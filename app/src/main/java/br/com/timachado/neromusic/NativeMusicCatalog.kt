@@ -225,7 +225,7 @@ internal object NativeMusicCatalog{
             initialize()
             require(Regex("[A-Za-z0-9_-]{11}").matches(hit.id))
             val info=StreamInfo.getInfo(ServiceList.YouTube,"https://www.youtube.com/watch?v="+hit.id)
-            require(info.duration>0){"Faixa indisponível"}
+            if(info.duration<=0)throw NeroNoTrackDuration()
             NeroTrackDurations.record("youtube:"+hit.id,info.duration)
             val candidates=info.audioStreams.filter{stream->
                 val uri=Uri.parse(stream.content)
@@ -233,7 +233,7 @@ internal object NativeMusicCatalog{
                     (uri.host=="googlevideo.com"||uri.host?.endsWith(".googlevideo.com")==true)
             }
             val known=candidates.filter{it.averageBitrate>0}
-            val stream=(if(economical)known.minByOrNull{it.averageBitrate}?:candidates.firstOrNull() else candidates.maxByOrNull{it.averageBitrate})?:error("Áudio indisponível nesta faixa")
+            val stream=(if(economical)known.minByOrNull{it.averageBitrate}?:candidates.firstOrNull() else candidates.maxByOrNull{it.averageBitrate})?:throw NeroNoAudioStream()
             MediaItem.Builder().setMediaId("youtube:"+hit.id).setUri(stream.content)
                 .setMediaMetadata(MediaMetadata.Builder().setTitle(info.name.ifBlank{hit.title})
                     .setArtist(info.uploaderName.orEmpty().ifBlank{hit.artist})
