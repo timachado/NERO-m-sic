@@ -77,7 +77,7 @@ class PlaybackService : MediaLibraryService() {
                 }else{
                 if(videoAudio)throw IOException("Fonte de vídeo indisponível")
                 val economical=!video&&economicalStreaming(applicationContext)
-                val cacheKey=(if(video)"video:"+quality+":"else "audio:"+economical+":")+id
+                val cacheKey=if(video)"video:$quality:$id" else neroAudioAddressKey(id,economical,neroNetworkKey(applicationContext))
                 val cached=synchronized(resolved){resolved[cacheKey]}
                 val now=android.os.SystemClock.elapsedRealtime()
                 val local=if(!video)nativeOfflineCopy(applicationContext,id)?.item(applicationContext)?.localConfiguration?.uri else null
@@ -86,7 +86,7 @@ class PlaybackService : MediaLibraryService() {
                     val direct=item.localConfiguration?.uri?:throw IOException("Áudio indisponível")
                     synchronized(resolved){resolved[cacheKey]=direct to android.os.SystemClock.elapsedRealtime()}
                     direct
-                }catch(e:Exception){throw IOException("Não foi possível carregar a faixa",e)}
+                }catch(e:Exception){if(!video)throw NeroAudioResolveFailure(e) else throw IOException("Não foi possível carregar a faixa",e)}
                 if(BuildConfig.NERO_TV_EXPERIMENT)NeroWebVideoCaster.rememberSource("youtube:"+id,video,address.toString())
                 spec.withUri(address)
                 }
@@ -150,7 +150,10 @@ class PlaybackService : MediaLibraryService() {
         replaySampler=NeroReplaySampler(applicationContext,player,timerScope)
         NeroVideoDiagnostics.clear()
         val videoRetry=NeroVideoRetryBudget()
+        NeroAudioReport.clear()
         val audioRetry=NeroAudioRetryBudget()
+        var recovery:Job?=null
+        var stablePlayback:Job?=null
         fun currentAudioSelection():NeroAudioSelection?{
             val item=player.currentMediaItem?:return null
             val uri=item.localConfiguration?.uri?:return null
@@ -164,7 +167,25 @@ class PlaybackService : MediaLibraryService() {
         player.addListener(object:Player.Listener{
             override fun onEvents(p:Player,events:Player.Events){
                 videoRetry.select(currentVideoSelection())
-                audioRetry.select(currentAudioSelection())
+                val currentAudio=currentAudioSelection()
+                audioRetry.select(currentAudio)
+                if(currentAudio==null||p.playerError==null)NeroAudioReport.clear()
+                if(currentAudio==null||!p.playWhenReady||p.playerError==null){
+                    recovery?.cancel()
+                    recovery=null
+                }
+                if(!p.isPlaying || events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)){
+                    stablePlayback?.cancel()
+                    stablePlayback=null
+                }
+                if(currentAudio!=null&&p.isPlaying&&stablePlayback==null){
+                    val start=p.currentPosition
+                    stablePlayback=timerScope.launch{
+                        delay(30000)
+                        if(player.isPlaying&&currentAudioSelection()==currentAudio&&player.currentPosition-start>=15000L)
+                            audioRetry.recovered(currentAudio)
+                    }
+                }
                 val item=p.currentMediaItem
                 val diagnostic=NeroVideoDiagnostics.current.value
                 if(diagnostic!=null&&(item==null||item.mediaId!=diagnostic.mediaId||!item.isNeroVideo()||item.videoQuality()!=diagnostic.quality||p.playbackState==Player.STATE_READY)){
@@ -225,17 +246,28 @@ class PlaybackService : MediaLibraryService() {
                 // recoverable load error, including automatic queue transitions.
                 // No source substitution, skipped track, altered permissions or play() call.
                 val audioSelection=currentAudioSelection()
+                recovery?.cancel()
+                if(audioSelection!=null)NeroAudioReport.record(audioSelection.mediaId,error.errorCode,http,chain)
+                else NeroAudioReport.clear()
                 if(audioSelection!=null&&item!=null&&!TogetherFollowerPlayback.owns(player)&&
                     NeroSleepTimer.deadline.value?.let{it<=android.os.SystemClock.elapsedRealtime()}!=true&&
                     audioRetry.tryUse(audioSelection,error.errorCode,http,
                         chain.any{it is IOException},chain.any{it is SecurityException},player.playWhenReady)){
-                    timerScope.launch{
-                        delay(350L)
-                        if(currentAudioSelection()!=audioSelection||player.currentMediaItem!=item||
-                            player.playerError!==error||player.playbackState!=Player.STATE_IDLE||
-                            !player.playWhenReady||TogetherFollowerPlayback.owns(player)||
-                            NeroSleepTimer.deadline.value?.let{it<=android.os.SystemClock.elapsedRealtime()}==true)return@launch
-                        player.prepare()
+                    recovery=timerScope.launch{
+                        fun valid()=neroCanRecoverAudio(
+                            currentAudioSelection()==audioSelection&&player.currentMediaItem==item,
+                            player.playerError===error,player.playbackState==Player.STATE_IDLE,
+                            player.playWhenReady,TogetherFollowerPlayback.owns(player),
+                            NeroSleepTimer.deadline.value?.let{it<=android.os.SystemClock.elapsedRealtime()}==true)
+                        delay(650L)
+                        // A short handover can last longer than the original retry delay.
+                        // Wait without making network requests. Never restart after a pause.
+                        val limit=android.os.SystemClock.elapsedRealtime()+12000L
+                        while(valid()&&!neroNetworkUsable(applicationContext)){
+                            if(android.os.SystemClock.elapsedRealtime()>=limit)return@launch
+                            delay(500L)
+                        }
+                        if(valid())player.prepare()
                     }
                 }
                 // Do not log URLs, credentials, titles or identifiers.

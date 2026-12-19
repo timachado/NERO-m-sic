@@ -1,0 +1,57 @@
+package br.com.timachado.neromusic
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import androidx.media3.common.PlaybackException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+
+internal fun neroNetworkKey(context:Context):Long? = runCatching {
+    context.getSystemService(ConnectivityManager::class.java)?.activeNetwork?.networkHandle
+}.getOrNull()
+
+internal fun neroNetworkUsable(context:Context):Boolean = try {
+    val cm=context.getSystemService(ConnectivityManager::class.java)
+    val net=cm?.activeNetwork
+    net!=null && cm?.getNetworkCapabilities(net)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)==true
+} catch (_:SecurityException) { true }
+
+internal fun neroAudioAddressKey(id:String,economical:Boolean,network:Long?) =
+    "audio:$network:$economical:$id"
+
+internal fun neroCanRecoverAudio(sameSelection:Boolean,sameError:Boolean,idle:Boolean,
+    requested:Boolean,follower:Boolean,expired:Boolean):Boolean =
+    sameSelection && sameError && idle && requested && !follower && !expired
+
+internal fun neroAudioReason(code:Int,http:Int?,network:Boolean,source:Boolean):String {
+    val reason=when {
+        http==401||http==403 -> "A fonte recusou o acesso à faixa."
+        http==404||http==410 -> "Faixa indisponível na fonte."
+        http==429 -> "Limite temporário da fonte. Aguarde antes de tentar novamente."
+        http!=null -> "A fonte de áudio não respondeu como esperado."
+        network || code==PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+            code==PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> "Conexão interrompida ao carregar a faixa."
+        code in 3000..3999 -> "Não foi possível ler o formato do áudio."
+        code in 4000..4999 -> "O aparelho não conseguiu decodificar o áudio."
+        code in 5000..5999 -> "Falha na saída de áudio do aparelho."
+        source -> "Não foi possível obter o áudio desta faixa."
+        else -> neroPlaybackErrorMessage(code)
+    }
+    return reason+" · Media3 "+code+(http?.let{" · HTTP "+it}?:"")
+}
+
+internal class NeroAudioResolveFailure(cause:Throwable):java.io.IOException("Falha ao obter áudio",cause)
+
+// Same-process, in-memory diagnostic only. Controller IPC can lose nested causes.
+internal object NeroAudioReport {
+    private data class Failure(val id:String,val code:Int,val message:String)
+    @Volatile private var failure:Failure?=null
+    fun clear(){failure=null}
+    fun record(id:String,code:Int,http:Int?,chain:List<Throwable>){
+        failure=Failure(id,code,neroAudioReason(code,http,
+            chain.any{it is SocketTimeoutException || it is UnknownHostException || it is java.net.ConnectException},
+            chain.any{it is NeroAudioResolveFailure}))
+    }
+    fun message(id:String,code:Int)=failure?.takeIf{it.id==id&&it.code==code}?.message
+}

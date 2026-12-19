@@ -11,9 +11,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.sp
 
 // A single UI snapshot from the existing MediaController. No separate playback session.
-internal data class NeroNowPlaying(val id:String="",val playing:Boolean=false,val buffering:Boolean=false,val failed:Boolean=false,val open:()->Unit={}) {
+internal data class NeroNowPlaying(val id:String="",val playing:Boolean=false,val buffering:Boolean=false,val failed:Boolean=false,val retry:(String)->Unit={},val open:()->Unit={}) {
     fun matches(mediaId:String?)=id.isNotEmpty()&&mediaId==id
-    val label get()=when{failed->"Falha na reprodução";buffering->"Carregando";playing->"Tocando agora";else->"Pausada"}
+    val label get()=when{failed->"Falha · toque para tentar";buffering->"Carregando";playing->"Tocando agora";else->"Pausada"}
 }
 internal val LocalNeroNowPlaying=compositionLocalOf{NeroNowPlaying()}
 @Composable internal fun nowTrackColor(id:String?,normal:Color=Color.Unspecified):Color =

@@ -200,7 +200,7 @@ internal fun NeroDiscoveryCards(rows:List<NativeMusicHit>,canPlay:Boolean,state:
     LazyRow(state=state,horizontalArrangement=Arrangement.spacedBy(10.dp)){
         items(rows,key={it.id}){hit->
             val now=LocalNeroNowPlaying.current
-            Card(onClick={if(now.matches(hit.reference().id))now.open()else{val (queue,index)=nativeQueue(rows,hit);onQueue(queue,index)}},enabled=canPlay,modifier=Modifier.width(132.dp),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)){
+            Card(onClick={if(now.matches(hit.reference().id)){if(now.failed)now.retry(hit.reference().id)else now.open()}else{val (queue,index)=nativeQueue(rows,hit);onQueue(queue,index)}},enabled=canPlay,modifier=Modifier.width(132.dp),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)){
                 Column(Modifier.padding(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                     NeroArtwork(model=hit.thumbnail,contentDescription="Capa de "+hit.title,contentScale=ContentScale.Crop,modifier=Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(8.dp)))
                     Text(hit.title,fontWeight=FontWeight.Medium,maxLines=2,overflow=TextOverflow.Ellipsis,color=nowTrackColor(hit.reference().id));NowTrackStatus(hit.reference().id)

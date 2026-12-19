@@ -105,10 +105,22 @@ internal class NeroAudioRetryBudget{
     fun select(next:NeroAudioSelection?){
         if(selection!=next){selection=next;used=false}
     }
+    fun recovered(current:NeroAudioSelection){if(selection==current)used=false}
     fun tryUse(next:NeroAudioSelection,code:Int,http:Int?,io:Boolean,security:Boolean,playRequested:Boolean):Boolean{
         select(next)
         if(used||!playRequested||!neroAudioLoadRetryable(code,http,io,security))return false
         used=true
         return true
     }
+}
+
+internal fun neroQueueStep(player:Player,forward:Boolean){
+    val command=if(forward)Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM else Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM
+    if(!player.isCommandAvailable(command))return
+    if(if(forward)!player.hasNextMediaItem() else !player.hasPreviousMediaItem())return
+    val idle=player.playbackState==Player.STATE_IDLE
+    val requested=player.playWhenReady
+    if(forward)player.seekToNextMediaItem() else player.seekToPreviousMediaItem()
+    // Seeking an idle timeline alone never re-prepares a failed Media3 player.
+    if(idle&&requested&&player.isCommandAvailable(Player.COMMAND_PREPARE))player.prepare()
 }

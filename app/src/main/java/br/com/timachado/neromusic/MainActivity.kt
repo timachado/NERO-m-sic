@@ -296,7 +296,9 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
                 nextAvailable = p.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)&&p.hasNextMediaItem()
                 shuffle = p.shuffleModeEnabled
                 repeat = p.repeatMode
-                playbackError = p.playerError?.let { neroPlaybackErrorMessage(it.errorCode) }
+                playbackError = p.playerError?.let {
+                    NeroAudioReport.message(nextId,it.errorCode) ?: neroPlaybackErrorMessage(it.errorCode)
+                }
             }
             val listener=object:Player.Listener{
                 override fun onEvents(player:Player,events:Player.Events){refresh()}
@@ -416,7 +418,7 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
         }else false
     }
     val openMiniPlayer:()->Unit={showAccount=false;fullPlayer=true}
-    CompositionLocalProvider(LocalNeroPremiumOffer provides openPremiumOffer,LocalNeroSavedIndex provides savedIndex,LocalNeroNowPlaying provides NeroNowPlaying(nowId,playing,buffering,playbackError!=null,open={playerAlbum=null;playerArtist=null;fullPlayer=true})) {
+    CompositionLocalProvider(LocalNeroPremiumOffer provides openPremiumOffer,LocalNeroSavedIndex provides savedIndex,LocalNeroNowPlaying provides NeroNowPlaying(nowId,playing,buffering,playbackError!=null,retry={expected->controller?.let{p->if(p.currentMediaItem?.mediaId==expected)retryNeroPlayback(p)}},open={playerAlbum=null;playerArtist=null;fullPlayer=true})) {
     Scaffold(containerColor = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize().safeDrawingPadding(), bottomBar = {
         if (playerAlbum==null && playerArtist==null && !fullPlayer && !showEq && !showLyrics && !showQueue) Column {
             NeroAnimatedMiniPlayer(mediaId=nowId,visible=nowId.isNotEmpty()&&!miniPlayerDismissed,canDismiss=miniCanDismiss,onDismiss=dismissMiniPlayer,onOpen=openMiniPlayer){
@@ -431,8 +433,8 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
                 if(currentLocal!=null||nowOpenRef!=null)IconButton(onClick={if(currentLocal!=null)addLocal=currentLocal else addOnline=nowOpenRef}){
                     Icon(if(savedDestinations.isNotEmpty())Icons.Default.CheckCircle else Icons.Default.AddCircleOutline,contentDescription=savedPlaylistLabel(savedDestinations)?:"Adicionar à playlist",tint=if(savedDestinations.isNotEmpty())Green else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                IconButton(onClick = { controller?.let(::toggleNeroPlayback) }) { Icon(if (playRequested) Icons.Default.Pause else Icons.Default.PlayArrow, if(playRequested)"Pausar" else "Reproduzir", tint = Green) }
-                IconButton(enabled=nextAvailable,onClick = { controller?.let{if(it.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)&&it.hasNextMediaItem())it.seekToNextMediaItem()} }) { Icon(Icons.Default.SkipNext, "Próxima") }
+                IconButton(onClick = { controller?.let(::toggleNeroPlayback) }) { Icon(if(playbackError!=null)Icons.Default.Refresh else if (playRequested) Icons.Default.Pause else Icons.Default.PlayArrow, if(playbackError!=null)"Tentar novamente" else if(playRequested)"Pausar" else "Reproduzir", tint = Green) }
+                IconButton(enabled=nextAvailable,onClick = { controller?.let{neroQueueStep(it,true)} }) { Icon(Icons.Default.SkipNext, "Próxima") }
             }
             }
             NavigationBar(containerColor = MaterialTheme.colorScheme.background) {
@@ -512,7 +514,7 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
                 onClose={fullPlayer=false},onFavorite={if(currentTrack!=null)toggle(nowId) else nowOpenRef?.let{toggleOnline(it)}},
                 savedPlaylists=savedDestinations,canSave=currentTrack!=null||nowOpenRef!=null,onSave={if(currentTrack!=null)addLocal=currentTrack else addOnline=nowOpenRef},
                 onSeek={if(NeroPlaybackAccess.allowed())controller?.seekTo(it)},onPlayPause={controller?.let(::toggleNeroPlayback)},onRetry={controller?.let(::retryNeroPlayback)},
-                onPrevious={if(NeroPlaybackAccess.allowed())controller?.seekToPreviousMediaItem()},onNext={controller?.let{if(it.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)&&it.hasNextMediaItem())it.seekToNextMediaItem()}} ,
+                onPrevious={if(NeroPlaybackAccess.allowed())controller?.let{neroQueueStep(it,false)}},onNext={controller?.let{neroQueueStep(it,true)}} ,
                 onShuffle={if(NeroPlaybackAccess.allowed())controller?.let{it.shuffleModeEnabled=!it.shuffleModeEnabled}},
                 onRepeat={if(NeroPlaybackAccess.allowed())controller?.let{it.repeatMode=when(it.repeatMode){Player.REPEAT_MODE_OFF->Player.REPEAT_MODE_ALL;Player.REPEAT_MODE_ALL->Player.REPEAT_MODE_ONE;else->Player.REPEAT_MODE_OFF}}},
                 onLyrics={showLyrics=true},onQueue={showQueue=true},onEqualizer={showEq=true},
@@ -598,7 +600,7 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
                         if(queue.isNotEmpty()) { p.shuffleModeEnabled=true; p.setMediaItems(queue.map{it.mediaItem()}.withOrigin(origin),queue.indices.random(),0L);p.prepare();p.play() }
                     } })
             } else if(tab == 1) {
-                key(externalSearchRevision){NeroSearch(tracks=tracks,canPlay=controller!=null,onEnqueue={item,next->android.widget.Toast.makeText(context,enqueueNeroItem(controller,item,next),android.widget.Toast.LENGTH_SHORT).show()},offlineState=offlineState,onNativeSave={hit->if(!NeroPlaybackAccess.allowed())openPremiumOffer()else if(!nativeOfflineAuthorized(hit))android.widget.Toast.makeText(context,"Esta música está disponível para ouvir online.",android.widget.Toast.LENGTH_SHORT).show()else radioScope.launch{offlineManager.saveNative(hit)}},onOfflineOpen={tab=4},onOfflineSave={t->if(!NeroPlaybackAccess.allowed())openPremiumOffer()else radioScope.launch{offlineManager.save(t)}},initialQuery=searchSeed,initialOpenAudio=searchOpenAudio,autoFocus=searchAutoFocus,onExit={searchOpenAudio=false;tab=3},onlineFavoriteIds=onlineFavorites.getOrDefault(emptyList()).map{it.id}.toSet(),onFavorite={toggleOnline(it)},currentId=nowId,currentTitle=title,currentArtist=artist,currentCover=nowOpenRef?.coverUrl,currentPlaying=playing,currentVideo=videoMode,onCurrentToggle={controller?.let{p->if(p.playWhenReady)p.pause()else p.play()}},onOpenPlayer={fullPlayer=true},onNativeQueue={queue,index->controller?.let{p->
+                key(externalSearchRevision){NeroSearch(tracks=tracks,canPlay=controller!=null,onEnqueue={item,next->android.widget.Toast.makeText(context,enqueueNeroItem(controller,item,next),android.widget.Toast.LENGTH_SHORT).show()},offlineState=offlineState,onNativeSave={hit->if(!NeroPlaybackAccess.allowed())openPremiumOffer()else if(!nativeOfflineAuthorized(hit))android.widget.Toast.makeText(context,"Esta música está disponível para ouvir online.",android.widget.Toast.LENGTH_SHORT).show()else radioScope.launch{offlineManager.saveNative(hit)}},onOfflineOpen={tab=4},onOfflineSave={t->if(!NeroPlaybackAccess.allowed())openPremiumOffer()else radioScope.launch{offlineManager.save(t)}},initialQuery=searchSeed,initialOpenAudio=searchOpenAudio,autoFocus=searchAutoFocus,onExit={searchOpenAudio=false;tab=3},onlineFavoriteIds=onlineFavorites.getOrDefault(emptyList()).map{it.id}.toSet(),onFavorite={toggleOnline(it)},currentId=nowId,currentTitle=title,currentArtist=artist,currentCover=nowOpenRef?.coverUrl,currentPlaying=playing,currentVideo=videoMode,onCurrentToggle={controller?.let(::toggleNeroPlayback)},onOpenPlayer={fullPlayer=true},onNativeQueue={queue,index->controller?.let{p->
                     if(queue.isNotEmpty()){p.shuffleModeEnabled=false;p.repeatMode=Player.REPEAT_MODE_OFF;p.setMediaItems(queue,index,0L);p.prepare();p.play()}
                 }},
                     onPlay={track->controller?.let{p->p.setMediaItem(track.mediaItem());p.prepare();p.play()}},

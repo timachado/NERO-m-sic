@@ -1,0 +1,43 @@
+package br.com.timachado.neromusic
+
+import org.junit.Assert.*
+import org.junit.Test
+import androidx.media3.common.PlaybackException
+
+class NeroAudioRecoveryTest {
+    @Test fun recoveryRequiresSameSelectionAndIntent(){
+        assertTrue(neroCanRecoverAudio(true,true,true,true,false,false))
+        assertFalse(neroCanRecoverAudio(false,true,true,true,false,false))
+        assertFalse(neroCanRecoverAudio(true,false,true,true,false,false))
+        assertFalse(neroCanRecoverAudio(true,true,false,true,false,false))
+        assertFalse(neroCanRecoverAudio(true,true,true,false,false,false))
+        assertFalse(neroCanRecoverAudio(true,true,true,true,true,false))
+        assertFalse(neroCanRecoverAudio(true,true,true,true,false,true))
+    }
+    @Test fun cacheDoesNotFollowNetworkChanges(){
+        val key=neroAudioAddressKey("a",false,11)
+        assertNotEquals(key,neroAudioAddressKey("a",false,12))
+        assertNotEquals(key,neroAudioAddressKey("a",true,11))
+        assertNotEquals(key,neroAudioAddressKey("b",false,11))
+    }
+    @Test fun errorReportUsesOnlySafeDetails(){
+        NeroAudioReport.record("a",2004,403,listOf(Exception("sensitive")))
+        val result=requireNotNull(NeroAudioReport.message("a",2004))
+        assertTrue(result.contains("HTTP 403"))
+        assertFalse(result.contains("sensitive"))
+        assertNull(NeroAudioReport.message("b",2004))
+        NeroAudioReport.clear()
+        assertNull(NeroAudioReport.message("a",2004))
+    }
+    @Test fun onlyStableSameTrackRenewsRetry(){
+        val budget=NeroAudioRetryBudget()
+        val a=NeroAudioSelection("a",0)
+        fun retry()=budget.tryUse(a,PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,null,true,false,true)
+        assertTrue(retry())
+        budget.recovered(NeroAudioSelection("b",1))
+        assertFalse(retry())
+        budget.recovered(a)
+        assertTrue(retry())
+        assertFalse(retry())
+    }
+}

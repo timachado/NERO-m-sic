@@ -68,7 +68,7 @@ internal class NeroMix(
     private fun update() {
         options.audio = compatible(player.currentMediaItem)
         val allowed = options.audio && !restricted() && compatible(next()) && !economicalStreaming(context)
-        val enabled = allowed && prefs.getBoolean("preload", true)
+        val enabled = allowed && player.isPlaying && player.playerError == null && prefs.getBoolean("preload", true)
         if (enabled != preload) {
             preload = enabled
             player.setPreloadConfiguration(if (enabled) ExoPlayer.PreloadConfiguration(5_000_000L)
