@@ -44,7 +44,7 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
+
 }
 // Both variants use the same catalogue and dependency conflict resolution.
 configurations.configureEach {
