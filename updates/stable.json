@@ -2,10 +2,10 @@
   "applicationId": "br.com.timachado.neromusic",
   "channel": "stable",
   "published": true,
-  "versionCode": 277,
-  "versionName": "1.4.36",
-  "downloadUrl": "https://github.com/timachado/NERO-m-sic/releases/download/v1.4.36/NERO-Music.apk",
-  "sha256": "a108aeecbfc6212a6791a33e44de055fede4662fcce306d2d02370abd263fd96",
-  "publishedAt": "2026-12-14T13:34:51Z",
-  "releaseNotes": "• Smart Audio Recovery: recuperação automática limitada de falhas temporárias de carregamento de áudio, inclusive na transição entre faixas.\n• Mantém a faixa selecionada, posição, fila e intenção de reprodução, respeitando pausa, temporizador e sessão Together. Recusas persistentes de acesso não são repetidas automaticamente.\n• Continuidade por gênero, músicas relacionadas, player de vídeo nativo e recuperação de vídeo preservados.\n• Interface original e demais funções da versão anterior preservadas. Sem redirecionamento automático ao YouTube.\n• Build 277 aprovada em testes automatizados e homologada pelo proprietário. A disponibilidade da reprodução depende da conexão e da fonte.\n"
+  "versionCode": 282,
+  "versionName": "2.0.0",
+  "downloadUrl": "https://github.com/timachado/NERO-m-sic/releases/download/v2.0.0/NERO-Music.apk",
+  "sha256": "4557a1ad64cac192852d814ec8dafc7c8546e5a32904b89c27e0d9d5caab742a",
+  "publishedAt": "2026-12-19T17:39:35Z",
+  "releaseNotes": "NERO Music 2.0 reúne as novidades de áudio, personalização e reprodução em grupo.\n\n• No Equalizador, ajuste o crossfade de 0 a 12 segundos, o pré-carregamento e a normalização de volume. A economia de dados suspende o crossfade e o pré-carregamento.\n• NERO Vibe oferece oito mixes para diferentes momentos do dia. Entre na sua conta e ative as recomendações na tela Início.\n• Abra o modo Palco pelo ícone de expansão na capa. Em Letras, toque em Foco para ampliar os versos.\n• No Together, compartilhe convites, busque músicas na fila e veja seus votos. O anfitrião pode tocar a próxima faixa sugerida pela votação. A sincronização entre aparelhos continua experimental."
 }
