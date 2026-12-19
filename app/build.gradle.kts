@@ -6,7 +6,7 @@ plugins {
 if (file("google-services.json").isFile) { apply(plugin = "com.google.gms.google-services") }
 android {
     namespace = "br.com.timachado.neromusic"
-    compileSdk = 36
+    compileSdk = 37
     defaultConfig {
         applicationId = "br.com.timachado.neromusic"
         minSdk = 26
