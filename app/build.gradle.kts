@@ -6,13 +6,13 @@ plugins {
 if (file("google-services.json").isFile) { apply(plugin = "com.google.gms.google-services") }
 android {
     namespace = "br.com.timachado.neromusic"
-    compileSdk = 37
+    compileSdk = 36
     defaultConfig {
         applicationId = "br.com.timachado.neromusic"
         minSdk = 26
         targetSdk = 35
-        versionCode = 284
-        versionName = "2.0.2"
+        versionCode = 285
+        versionName = "2.0.3"
         buildConfigField("boolean", "FULL_FEATURES", "true")
         // TV casting remains on experiment/nero-tv-build-197, not in commercial builds.
         buildConfigField("boolean", "NERO_TV_EXPERIMENT", "false")
@@ -44,7 +44,7 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-
+    kotlinOptions { jvmTarget = "17" }
 }
 // Both variants use the same catalogue and dependency conflict resolution.
 configurations.configureEach {
@@ -71,8 +71,8 @@ dependencies {
     implementation("androidx.compose.animation:animation")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
-    // Keep the player, UI and session on the same candidate release for 284 QA.
-    val media3Version = "1.12.0-rc01"
+    // Keep the player, UI and session on the same stable release.
+    val media3Version = "1.11.1"
     implementation("androidx.media3:media3-exoplayer:$media3Version")
     implementation("androidx.media3:media3-session:$media3Version")
     implementation("androidx.media3:media3-ui:$media3Version")

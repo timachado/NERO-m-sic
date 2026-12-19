@@ -41,6 +41,11 @@ internal fun neroAudioReason(code:Int,http:Int?,network:Boolean,source:Boolean):
     return reason+" · Media3 "+code+(http?.let{" · HTTP "+it}?:"")
 }
 
+internal fun neroAudioTerminalSource(chain:List<Throwable>):Boolean =
+    chain.any{it is NeroNoAudioStream || it is NeroNoTrackDuration ||
+        it.javaClass.simpleName in setOf("ContentNotAvailableException","AgeRestrictedContentException",
+            "GeographicRestrictionException","ReCaptchaException","PaidContentException","PrivateContentException")}
+
 internal fun neroSourceDetail(chain:List<Throwable>):String {
     if(chain.none{it is NeroAudioResolveFailure})return ""
     val kind=chain.map{it.javaClass.simpleName}.firstOrNull{it in setOf(

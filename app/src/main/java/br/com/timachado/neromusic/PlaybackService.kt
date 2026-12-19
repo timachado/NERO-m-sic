@@ -35,7 +35,6 @@ import kotlinx.coroutines.flow.combine
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class PlaybackService : MediaLibraryService() {
     private var session: MediaLibrarySession? = null
-    private var mix: NeroMix? = null
     private var eq: SessionEqualizer? = null
     private var favoriteListener:android.content.SharedPreferences.OnSharedPreferenceChangeListener?=null
     private var replaySampler:NeroReplaySampler?=null
@@ -105,9 +104,19 @@ class PlaybackService : MediaLibraryService() {
                     return super.getRetryDelayMsFor(loadErrorInfo)
                 }
             })
+        val audioFactory=DefaultMediaSourceFactory(this).setDataSourceFactory(dataSource)
+            .setLoadErrorHandlingPolicy(object:DefaultLoadErrorHandlingPolicy(){
+                override fun getRetryDelayMsFor(loadErrorInfo:LoadErrorHandlingPolicy.LoadErrorInfo):Long{
+                    val chain=generateSequence<Throwable>(loadErrorInfo.exception){it.cause}.take(12).toList()
+                    if(neroVideoHttpStatus(chain) in setOf(401,403,404,410,429)||
+                        neroAudioTerminalSource(chain))return C.TIME_UNSET
+                    return super.getRetryDelayMsFor(loadErrorInfo)
+                }
+            })
         val nativeFactory=object:MediaSource.Factory by defaultFactory{
             override fun createMediaSource(mediaItem:MediaItem):MediaSource{
                 val uri=mediaItem.localConfiguration?.uri
+                if(uri?.scheme=="nero-music"&&uri.host=="track")return audioFactory.createMediaSource(mediaItem)
                 if(BuildConfig.NERO_TV_EXPERIMENT||uri==null||uri.scheme!="nero-music"||uri.host!="video")
                     return defaultFactory.createMediaSource(mediaItem)
                 if(uri.getQueryParameter("split")!="1")return videoFactory.createMediaSource(mediaItem)
@@ -118,9 +127,8 @@ class PlaybackService : MediaLibraryService() {
                 return MergingMediaSource(true,true,picture,sound)
             }
         }
-        val sound = NeroSoundOptions(applicationContext)
-        val renderer = NeroSoundFactory(this) { sound.normalize && sound.audio }
-        val player = ExoPlayer.Builder(this, renderer).setMediaSourceFactory(nativeFactory).build().apply {
+        // Use Media3\u0027s native renderers, audio sink and playlist transitions for recovery.
+        val player = ExoPlayer.Builder(this).setMediaSourceFactory(nativeFactory).build().apply {
             setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
                 .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
             setHandleAudioBecomingNoisy(true)
@@ -128,7 +136,6 @@ class PlaybackService : MediaLibraryService() {
             repeatMode=Player.REPEAT_MODE_OFF
         }
         TogetherFollowerPlayback.attach(player)
-        mix = NeroMix(applicationContext, player, nativeFactory, sound, timerScope)
         player.addListener(object:Player.Listener{
             override fun onMediaItemTransition(mediaItem:androidx.media3.common.MediaItem?,reason:Int){
                 if(reason!=Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT)neroResetTempoPitch(player)
@@ -251,7 +258,7 @@ class PlaybackService : MediaLibraryService() {
                 else NeroAudioReport.clear()
                 if(audioSelection!=null&&item!=null&&!TogetherFollowerPlayback.owns(player)&&
                     NeroSleepTimer.deadline.value?.let{it<=android.os.SystemClock.elapsedRealtime()}!=true&&
-                    audioRetry.tryUse(audioSelection,error.errorCode,http,
+                    !neroAudioTerminalSource(chain)&&audioRetry.tryUse(audioSelection,error.errorCode,http,
                         chain.any{it is IOException},chain.any{it is SecurityException},player.playWhenReady)){
                     recovery=timerScope.launch{
                         fun valid()=neroCanRecoverAudio(
@@ -460,8 +467,6 @@ class PlaybackService : MediaLibraryService() {
     }
     private fun closePlayback() {
         favoriteListener?.let{getSharedPreferences("nero_library",0).unregisterOnSharedPreferenceChangeListener(it)};favoriteListener=null
-        mix?.close()
-        mix = null
         TogetherFollowerPlayback.detach()
         replaySampler?.close();replaySampler=null
         timerScope.cancel(); NeroPlaybackAccess.update(null,false); NeroSleepTimer.cancel()

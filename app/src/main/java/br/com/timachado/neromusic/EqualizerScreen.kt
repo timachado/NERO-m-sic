@@ -163,22 +163,25 @@ private fun SoundContinuity() {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Reprodução contínua", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Text("Motor padrão ativo · efeitos avançados em manutenção",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
+            Text("Crossfade, pré-carregamento e normalização estão temporariamente suspensos. Seus ajustes foram preservados.",style=MaterialTheme.typography.bodySmall)
+            NeroAudioSelfTest()
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Pré-carregar próxima faixa", Modifier.weight(1f))
-                Switch(checked = preload, onCheckedChange = {
+                Switch(checked = preload, enabled=false, onCheckedChange = {
                     preload = it
                     prefs.edit().putBoolean("preload", it).apply()
                 })
             }
             Text(if (fade == 0) "Crossfade desligado" else "Crossfade • $fade s")
             Slider(value = fade.toFloat(), onValueChange = { fade = it.roundToInt() },
-                valueRange = 0f..12f, steps = 11,
+                valueRange = 0f..12f, steps = 11, enabled=false,
                 onValueChangeFinished = { prefs.edit().putInt("fade", fade).apply() })
             Text("O crossfade sobrepõe o fim de uma música ao início da próxima e pode consumir mais dados. A economia de dados suspende os dois recursos.", style = MaterialTheme.typography.bodySmall)
             HorizontalDivider()
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Normalizar volume", Modifier.weight(1f))
-                Switch(checked = level, onCheckedChange = {
+                Switch(checked = level, enabled=false, onCheckedChange = {
                     level = it
                     prefs.edit().putBoolean("level", it).apply()
                 })
