@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.combine
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class PlaybackService : MediaLibraryService() {
     private var session: MediaLibrarySession? = null
+    private var mix: NeroMix? = null
     private var eq: SessionEqualizer? = null
     private var favoriteListener:android.content.SharedPreferences.OnSharedPreferenceChangeListener?=null
     private var replaySampler:NeroReplaySampler?=null
@@ -117,7 +118,9 @@ class PlaybackService : MediaLibraryService() {
                 return MergingMediaSource(true,true,picture,sound)
             }
         }
-        val player = ExoPlayer.Builder(this).setMediaSourceFactory(nativeFactory).build().apply {
+        val sound = NeroSoundOptions(applicationContext)
+        val renderer = NeroSoundFactory(this) { sound.normalize && sound.audio }
+        val player = ExoPlayer.Builder(this, renderer).setMediaSourceFactory(nativeFactory).build().apply {
             setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
                 .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
             setHandleAudioBecomingNoisy(true)
@@ -125,6 +128,7 @@ class PlaybackService : MediaLibraryService() {
             repeatMode=Player.REPEAT_MODE_OFF
         }
         TogetherFollowerPlayback.attach(player)
+        mix = NeroMix(applicationContext, player, nativeFactory, sound, timerScope)
         player.addListener(object:Player.Listener{
             override fun onMediaItemTransition(mediaItem:androidx.media3.common.MediaItem?,reason:Int){
                 if(reason!=Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT)neroResetTempoPitch(player)
@@ -424,6 +428,8 @@ class PlaybackService : MediaLibraryService() {
     }
     private fun closePlayback() {
         favoriteListener?.let{getSharedPreferences("nero_library",0).unregisterOnSharedPreferenceChangeListener(it)};favoriteListener=null
+        mix?.close()
+        mix = null
         TogetherFollowerPlayback.detach()
         replaySampler?.close();replaySampler=null
         timerScope.cancel(); NeroPlaybackAccess.update(null,false); NeroSleepTimer.cancel()

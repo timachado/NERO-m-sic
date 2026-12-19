@@ -116,6 +116,7 @@ internal fun EqualizerScreen(onBack:()->Unit,modifier:Modifier=Modifier) {
             IconButton(onClick=onBack){Icon(Icons.Default.ArrowBack,"Voltar")}
             Text("Equalizador",fontSize=23.sp,fontWeight=FontWeight.Bold)
         }
+        SoundContinuity()
         Text("Ajustes de som",color=MaterialTheme.colorScheme.secondary,fontSize=12.sp)
         HorizontalDivider()
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
@@ -149,5 +150,40 @@ internal fun EqualizerScreen(onBack:()->Unit,modifier:Modifier=Modifier) {
             OutlinedButton(onClick={preset("Plano")},modifier=Modifier.fillMaxWidth()){Text("Restaurar bandas")}
         }
         Text("As bandas e a disponibilidade dependem do aparelho. O efeito atua somente no áudio reproduzido pelo NERO e não altera arquivos. Use ganhos moderados para evitar distorção.",fontSize=12.sp,color=Color.LightGray)
+    }
+}
+
+@Composable
+private fun SoundContinuity() {
+    val context = LocalContext.current
+    val prefs = remember { NeroSoundOptions(context).prefs }
+    var preload by remember { mutableStateOf(prefs.getBoolean("preload", true)) }
+    var level by remember { mutableStateOf(prefs.getBoolean("level", false)) }
+    var fade by remember { mutableIntStateOf(prefs.getInt("fade", 0).coerceIn(0, 12)) }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Reprodução contínua", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Pré-carregar próxima faixa", Modifier.weight(1f))
+                Switch(checked = preload, onCheckedChange = {
+                    preload = it
+                    prefs.edit().putBoolean("preload", it).apply()
+                })
+            }
+            Text(if (fade == 0) "Crossfade desligado" else "Crossfade • $fade s")
+            Slider(value = fade.toFloat(), onValueChange = { fade = it.roundToInt() },
+                valueRange = 0f..12f, steps = 11,
+                onValueChangeFinished = { prefs.edit().putInt("fade", fade).apply() })
+            Text("O crossfade sobrepõe o fim de uma música ao início da próxima e pode consumir mais dados. A economia de dados suspende os dois recursos.", style = MaterialTheme.typography.bodySmall)
+            HorizontalDivider()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Normalizar volume", Modifier.weight(1f))
+                Switch(checked = level, onCheckedChange = {
+                    level = it
+                    prefs.edit().putBoolean("level", it).apply()
+                })
+            }
+            Text("Reduz trechos altos gradualmente, sem amplificar os mais baixos.", style = MaterialTheme.typography.bodySmall)
+        }
     }
 }
