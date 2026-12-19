@@ -157,7 +157,15 @@ internal fun neroTasteSavedTrackIds(snapshot:CloudLibrarySnapshot?):List<String>
                     Text("Recomendações automáticas na tela inicial",modifier=Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
                     Switch(checked=automatic,onCheckedChange={value->if(active()){prefs.edit().putBoolean("home_recommendations",value).apply();automatic=value}})
                 }
-                if(automatic&&NativeMusicCatalog.enabled)NeroHomeRecommendations(owner,seeds,excluded,hidden,allowed,durationAllowed,canPlay,onQueue)
+                if(automatic&&NativeMusicCatalog.enabled){
+                    val saved=remember(library,listening){
+                        val heardHits=listening.map{OnlineRef("youtube:"+it.id,it.title,it.artist)}
+                        (heardHits.asSequence()+library?.favorites.orEmpty().asSequence()+
+                            library?.playlists.orEmpty().asSequence().flatMap{it.songs.asSequence()})
+                            .take(600).distinctBy{it.id}.mapNotNull(::musicHitFromRef).take(150).toList()
+                    }
+                    NeroHomeRecommendations(owner,seeds,excluded,hidden,allowed,durationAllowed,canPlay,onQueue,saved,day)
+                }
                 OutlinedButton(onClick={if(active())onOpen()},modifier=Modifier.fillMaxWidth()){Text("Explorar meu DNA Musical")}
                 Text("Perfil vinculado à conta. Não acessamos sua caixa de e-mail.",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }

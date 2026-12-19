@@ -26,7 +26,7 @@ private object NeroHomeRecommendationCache{
         while(entries.size>8)entries.remove(entries.keys.first())
     }
 }
-@Composable internal fun NeroHomeRecommendations(uid:String,seeds:List<String>,excluded:Set<String>,hidden:Set<String>,history:Boolean,duration:Boolean,canPlay:Boolean,onQueue:(List<MediaItem>,Int)->Unit){
+@Composable internal fun NeroHomeRecommendations(uid:String,seeds:List<String>,excluded:Set<String>,hidden:Set<String>,history:Boolean,duration:Boolean,canPlay:Boolean,onQueue:(List<MediaItem>,Int)->Unit,saved:List<NativeMusicHit>,day:Long){
     if(seeds.isEmpty())return
     val cacheKey=remember(uid,seeds,history,duration){NeroHomeRecommendationCache.Key(uid,seeds,history,duration)}
     // Key the entire state, so a changed account or disabled history cannot show stale results.
@@ -63,6 +63,7 @@ private object NeroHomeRecommendationCache{
             }finally{busy=false}
         }
         val tracks=remember(groups,seeds,excluded,hidden){neroHomeRecommendations(groups,seeds,excluded,hidden)}
+        NeroVibeShelf(saved,tracks,hidden,day,canPlay){queue,index->if(active())onQueue(queue,index)}
         Text("Recomendado para você",fontWeight=FontWeight.Bold)
         Text("Com base nos artistas que você ouve e salva. A busca consulta somente nomes de artistas.",style=MaterialTheme.typography.bodySmall)
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())

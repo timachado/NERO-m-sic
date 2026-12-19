@@ -5,6 +5,10 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.AtomicFile
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.animation.animateColorAsState
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -113,17 +117,26 @@ internal fun LyricsScreen(mediaId:String,title:String,artist:String,position:Lon
     val synced=lines.firstOrNull()?.at!=null
     val active=if(synced)activeLyricIndex(lines,position)else -1
     var follow by remember(key){mutableStateOf(true)}
+    var focus by remember(key){mutableStateOf(false)}
+    val immersive=focus && lines.isNotEmpty() && !loading
+    BackHandler(enabled=immersive){focus=false}
     val state=rememberLazyListState()
-    LaunchedEffect(active,key,follow){if(follow&&active>=0&&active<lines.size)state.animateScrollToItem((active-1).coerceAtLeast(0))}
-    Column(modifier.fillMaxSize().padding(18.dp)){
+    LaunchedEffect(active,key,follow,immersive){if(follow&&active>=0&&active<lines.size)state.animateScrollToItem((active-1).coerceAtLeast(0))}
+    val backdrop=if(immersive)Modifier.background(Brush.verticalGradient(listOf(
+        MaterialTheme.colorScheme.primary.copy(alpha=0.18f),MaterialTheme.colorScheme.background,
+        MaterialTheme.colorScheme.secondary.copy(alpha=0.10f)))) else Modifier
+    Column(modifier.fillMaxSize().then(backdrop).padding(18.dp)){
         Row(verticalAlignment=Alignment.CenterVertically){
-            IconButton(onClick=onBack){Icon(Icons.Default.ArrowBack,"Voltar ao player")}
-            Text("Letras",fontSize=24.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
+            IconButton(onClick={if(immersive)focus=false else onBack()}){Icon(Icons.Default.ArrowBack,if(immersive)"Sair do foco" else "Voltar ao player")}
+            Text(if(immersive)title else "Letras",fontSize=if(immersive)17.sp else 24.sp,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
+            if(lines.isNotEmpty()&&!loading)TextButton(onClick={focus=!focus}){Text(if(immersive)"Sair do foco" else "Foco")}
             if(OnlineLyrics.enabled)IconButton(enabled=!loading&&seconds>0,onClick={revision++}){Icon(Icons.Default.Refresh,"Atualizar letra")}
         }
+        if(!immersive){
         Text(title,fontSize=21.sp,fontWeight=FontWeight.Bold,maxLines=3,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         Text(displayArtistName(artist),color=Color.LightGray)
         Text(when{loading->"Buscando letra…";synced->"Letra sincronizada";lines.isNotEmpty()->"Letra sem sincronização";else->"Letra indisponível"},color=MaterialTheme.colorScheme.secondary,fontSize=12.sp)
+        }
         if(synced)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             Text(if(follow)"Acompanhar música" else "Leitura livre",modifier=Modifier.weight(1f),fontSize=13.sp)
             Switch(checked=follow,onCheckedChange={follow=it})
@@ -143,8 +156,11 @@ internal fun LyricsScreen(mediaId:String,title:String,artist:String,position:Lon
         }else{
             LazyColumn(state=state,modifier=Modifier.weight(1f).fillMaxWidth(),contentPadding=PaddingValues(vertical=18.dp),verticalArrangement=Arrangement.spacedBy(15.dp)){
                 itemsIndexed(lines){index,line->
-                    Text(line.text.ifBlank{"♪"},fontSize=if(index==active)26.sp else 21.sp,fontWeight=if(index==active)FontWeight.Bold else FontWeight.Normal,
-                        color=if(index==active)MaterialTheme.colorScheme.primary else Color.LightGray,
+                    val highlight=index==active
+                    val ink by animateColorAsState(if(highlight)MaterialTheme.colorScheme.primary else
+                        if(immersive)MaterialTheme.colorScheme.onBackground.copy(alpha=if(synced)0.66f else 0.94f) else Color.LightGray,label="Verso")
+                    Text(line.text.ifBlank{"♪"},fontSize=if(immersive){if(highlight)32.sp else 25.sp}else if(highlight)26.sp else 21.sp,lineHeight=if(immersive)39.sp else androidx.compose.ui.unit.TextUnit.Unspecified,fontWeight=if(index==active)FontWeight.Bold else FontWeight.Normal,
+                        color=ink,
                         modifier=Modifier.fillMaxWidth().clickable(enabled=fullControls&&line.at!=null&&duration>0){line.at?.let{onSeek(it.coerceIn(0,duration))}})
                 }
             }

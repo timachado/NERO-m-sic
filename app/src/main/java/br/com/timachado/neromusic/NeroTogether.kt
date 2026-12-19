@@ -172,6 +172,27 @@ internal fun NeroTogetherShelf(canPlay:Boolean,onQueue:(List<MediaItem>,Int)->Un
                         val clipboard=context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         clipboard.setPrimaryClip(ClipData.newPlainText("Convite NERO Together",current.id));notice="Código copiado."
                     }){Text("Copiar código de convite")}
+                    if(livePlayer!=null){
+                        var playingHit by remember(livePlayer,current.id){mutableStateOf<NativeMusicHit?>(null)}
+                        DisposableEffect(livePlayer,current.id){
+                            fun refreshHit(){
+                                playingHit=livePlayer.currentMediaItem?.let(::youtubeRefFromItem)?.let(::musicHitFromRef)
+                            }
+                            val listener=object:androidx.media3.common.Player.Listener{
+                                override fun onMediaItemTransition(mediaItem:MediaItem?,reason:Int){refreshHit()}
+                            }
+                            refreshHit()
+                            livePlayer.addListener(listener)
+                            onDispose{livePlayer.removeListener(listener)}
+                        }
+                        playingHit?.let{hit->
+                            val exists=current.songs.any{it.hit.id==hit.id}
+                            OutlinedButton(enabled=roomFresh&&!busy&&!exists&&current.songs.size<100,onClick={
+                                if(active()&&roomFresh&&livePlayer.currentMediaItem?.mediaId=="youtube:"+hit.id)
+                                    command("add",current.id,hit.title.take(300),hit.id,hit.artist.take(300))
+                            }){Text((if(exists)"Já na sala · " else "Adicionar à sala · ")+hit.title,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)}
+                        }
+                    }
                     OutlinedTextField(query,{query=it.take(100);results=emptyList()},label={Text("Buscar música para a fila")},singleLine=true,enabled=!busy)
                     OutlinedButton(enabled=!busy&&query.trim().length>=3&&NativeMusicCatalog.enabled,onClick={
                         busy=true;val term=query.trim()
@@ -214,9 +235,13 @@ internal fun NeroTogetherShelf(canPlay:Boolean,onQueue:(List<MediaItem>,Int)->Un
                             TextButton(onClick={selectedPlaylist=null}){Text("Voltar às playlists")}
                         }
                     }
-                    Text("Fila compartilhada · ordem por votos",fontWeight=FontWeight.Medium)
+                    var mine by remember(current.id){mutableStateOf(false)}
+                    val voted=current.songs.filter{it.voted}
+                    Text("Fila compartilhada · "+current.songs.size+" faixas",fontWeight=FontWeight.Medium)
+                    FilterChip(selected=mine,onClick={mine=!mine},label={Text("Meus votos ("+voted.size+")")})
+                    if(mine&&voted.isEmpty())Text("Você ainda não votou. Desmarque o filtro para ver a fila.",fontSize=12.sp)
                     LazyColumn(Modifier.heightIn(max=180.dp)){
-                        items(current.songs,key={it.hit.id}){song->
+                        items(if(mine)voted else current.songs,key={it.hit.id}){song->
                             Row(verticalAlignment=Alignment.CenterVertically){
                                 Column(Modifier.weight(1f)){Text(song.hit.title,fontSize=13.sp);Text(displayArtistName(song.hit.artist),fontSize=11.sp,color=Color.LightGray)}
                                 TextButton(enabled=!busy,onClick={command(if(song.voted)"unvote" else "vote",current.id,video=song.hit.id)}){Text((if(song.voted)"✓ " else "+ ")+song.votes)}
@@ -227,7 +252,7 @@ internal fun NeroTogetherShelf(canPlay:Boolean,onQueue:(List<MediaItem>,Int)->Un
                     Text("A fila é compartilhada; a reprodução individual também está disponível.",fontSize=11.sp,color=Color.LightGray)
                     Button(enabled=canPlay&&roomFresh&&current.songs.isNotEmpty()&&!busy,onClick={
                         if(active()&&roomFresh){onQueue(current.songs.map{it.hit.queueItem()}.withOrigin(PlaybackOrigin("mix","NERO Together","")),0);open=false}
-                    }){Text("Reproduzir fila")}
+                    }){Text("Reproduzir fila completa")}
                     Row{
                         TextButton(enabled=!busy,onClick={command("read",current.id)}){Text("Atualizar")}
                         TextButton(enabled=!busy,onClick={command(if(current.host)"close" else "leave",current.id)}){Text(if(current.host)"Encerrar sala" else "Sair da sala")}
