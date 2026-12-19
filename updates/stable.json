@@ -2,10 +2,10 @@
   "applicationId": "br.com.timachado.neromusic",
   "channel": "stable",
   "published": true,
-  "versionCode": 282,
-  "versionName": "2.0.0",
-  "downloadUrl": "https://github.com/timachado/NERO-m-sic/releases/download/v2.0.0/NERO-Music.apk",
-  "sha256": "4557a1ad64cac192852d814ec8dafc7c8546e5a32904b89c27e0d9d5caab742a",
-  "publishedAt": "2026-12-19T17:39:35Z",
-  "releaseNotes": "NERO Music 2.0 reúne as novidades de áudio, personalização e reprodução em grupo.\n\n• No Equalizador, ajuste o crossfade de 0 a 12 segundos, o pré-carregamento e a normalização de volume. A economia de dados suspende o crossfade e o pré-carregamento.\n• NERO Vibe oferece oito mixes para diferentes momentos do dia. Entre na sua conta e ative as recomendações na tela Início.\n• Abra o modo Palco pelo ícone de expansão na capa. Em Letras, toque em Foco para ampliar os versos.\n• No Together, compartilhe convites, busque músicas na fila e veja seus votos. O anfitrião pode tocar a próxima faixa sugerida pela votação. A sincronização entre aparelhos continua experimental."
+  "versionCode": 285,
+  "versionName": "2.0.3",
+  "downloadUrl": "https://github.com/timachado/NERO-m-sic/releases/download/v2.0.3/NERO-Music.apk",
+  "sha256": "f976afc887b5f0ed03c2a3833c45f2c346c029978ce5cd750104ce4708aea7df",
+  "publishedAt": "2026-12-19T18:57:51Z",
+  "releaseNotes": "Atualização de estabilidade da reprodução.\n\n• Motor padrão de áudio restaurado e homologado pelo proprietário.\n• Correções de reprodução e transição entre faixas.\n• Crossfade, normalização e pré-carregamento temporariamente suspensos para priorizar estabilidade.\n• NERO Vibe, modo Palco, letras, Together e biblioteca preservados.\n• Teste de áudio offline disponível no Equalizador.\n"
 }
