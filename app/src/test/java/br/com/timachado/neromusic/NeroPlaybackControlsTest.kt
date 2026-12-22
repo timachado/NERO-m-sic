@@ -3,6 +3,17 @@ import androidx.media3.common.Player
 import org.junit.Assert.*
 import org.junit.Test
 class NeroPlaybackControlsTest{
+    @Test fun queuedContinuationRespectsPauseAndOwnership(){
+        assertTrue(neroContinueQueuedAudio(true,true,false,false,false))
+        assertFalse(neroContinueQueuedAudio(false,true,false,false,false))
+        assertFalse(neroContinueQueuedAudio(true,false,false,false,false))
+        assertFalse(neroContinueQueuedAudio(true,true,true,false,false))
+        assertFalse(neroContinueQueuedAudio(true,true,false,true,false))
+        assertFalse(neroContinueQueuedAudio(true,true,false,false,true))
+    }
+    @Test fun genericFailureIncludesDiagnosticCode(){
+        assertTrue(neroPlaybackErrorMessage(4001).contains("Media3 4001"))
+    }
     @Test fun bufferingCanBePaused(){
         assertEquals(NeroPlaybackAction.PAUSE,neroPlaybackAction(true,Player.STATE_BUFFERING))
         assertEquals(NeroPlaybackAction.RESUME,neroPlaybackAction(false,Player.STATE_BUFFERING))

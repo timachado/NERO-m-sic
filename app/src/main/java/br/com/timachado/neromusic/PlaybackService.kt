@@ -132,6 +132,7 @@ class PlaybackService : MediaLibraryService() {
             setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
                 .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
             setHandleAudioBecomingNoisy(true)
+            setPauseAtEndOfMediaItems(false)
             shuffleModeEnabled=true
             repeatMode=Player.REPEAT_MODE_OFF
         }
@@ -176,7 +177,7 @@ class PlaybackService : MediaLibraryService() {
                 videoRetry.select(currentVideoSelection())
                 val currentAudio=currentAudioSelection()
                 audioRetry.select(currentAudio)
-                if(currentAudio==null||p.playerError==null)NeroAudioReport.clear()
+                if(currentAudio==null||p.playbackState==Player.STATE_READY||events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION))NeroAudioReport.clear()
                 if(currentAudio==null||!p.playWhenReady||p.playerError==null){
                     recovery?.cancel()
                     recovery=null
@@ -314,6 +315,25 @@ class PlaybackService : MediaLibraryService() {
         player.addListener(object:Player.Listener{
             override fun onPlaybackStateChanged(state:Int){
                 if(state!=Player.STATE_ENDED){autoplayJob?.cancel();return}
+                // A remaining queued item takes precedence over radio extension.
+                if(neroContinueQueuedAudio(player.playWhenReady,player.hasNextMediaItem(),
+                    player.currentMediaItem?.isNeroVideo()==true,TogetherFollowerPlayback.owns(player),
+                    NeroSleepTimer.deadline.value?.let{it<=android.os.SystemClock.elapsedRealtime()}==true)){
+                    val endedItem=player.currentMediaItem
+                    val endedIndex=player.currentMediaItemIndex
+                    autoplayJob?.cancel()
+                    autoplayJob=timerScope.launch{
+                        delay(1L)
+                        if(player.playbackState==Player.STATE_ENDED&&player.currentMediaItem==endedItem&&
+                            player.currentMediaItemIndex==endedIndex&&neroContinueQueuedAudio(player.playWhenReady,
+                                player.hasNextMediaItem(),player.currentMediaItem?.isNeroVideo()==true,
+                                TogetherFollowerPlayback.owns(player),NeroSleepTimer.deadline.value?.let{it<=android.os.SystemClock.elapsedRealtime()}==true)){
+                            player.seekToNextMediaItem()
+                            if(player.playbackState==Player.STATE_IDLE)player.prepare()
+                        }
+                    }
+                    return
+                }
                 if(TogetherFollowerPlayback.owns(player)||player.currentMediaItem?.isNeroVideo()==true||!NativeMusicCatalog.enabled||!NeroAutoplay.enabled(applicationContext)||!player.playWhenReady||
                     player.repeatMode!=Player.REPEAT_MODE_OFF||NeroSleepTimer.deadline.value!=null)return
                 val seedItem=player.currentMediaItem?:return
@@ -349,6 +369,12 @@ class PlaybackService : MediaLibraryService() {
             }
             override fun onPlayWhenReadyChanged(playWhenReady:Boolean,reason:Int){
                 if(!playWhenReady)autoplayJob?.cancel()
+                if(!playWhenReady&&reason==Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM&&
+                    player.currentMediaItem?.isNeroVideo()==false&&!TogetherFollowerPlayback.owns(player)&&
+                    NeroSleepTimer.deadline.value?.let{it<=android.os.SystemClock.elapsedRealtime()}!=true){
+                    // Only undo Media3's own end-of-item pause, never a user or focus pause.
+                    if(player.hasNextMediaItem()||player.playbackState!=Player.STATE_ENDED)player.play()
+                }
             }
         })
         timerScope.launch {
