@@ -21,6 +21,21 @@ class NeroPlaybackControlsTest{
         assertEquals(NeroCompletionAction.NONE,neroCompletionAction(
             intent.requested(true),true,intent.endPause,Player.STATE_READY,false,true,false))
     }
+    @Test fun endPauseAtTheOldTrackBoundaryAdvancesWithoutWaitingForEnded(){
+        assertTrue(neroAtAudioTail(179900L,180000L))
+        assertFalse(neroAtAudioTail(100L,180000L))
+        assertFalse(neroAtAudioTail(0L,150L))
+        assertFalse(neroAtAudioTail(1000L,-1L))
+        val intent=NeroCompletionIntent()
+        intent.intent(false,Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM)
+        assertEquals(NeroCompletionAction.ADVANCE_QUEUE,neroCompletionAction(
+            intent.requested(false),false,intent.endPause,Player.STATE_READY,true,true,false,true))
+        assertEquals(NeroCompletionAction.NONE,neroCompletionAction(
+            intent.requested(false),false,intent.endPause,Player.STATE_READY,true,true,false,false))
+        intent.intent(false,Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+        assertEquals(NeroCompletionAction.NONE,neroCompletionAction(
+            intent.requested(false),false,intent.endPause,Player.STATE_READY,true,true,false,true))
+    }
     @Test fun lastQueueItemUsesRadioOnlyWhenEnabledAndDoesNotReplayFinalItem(){
         val intent=NeroCompletionIntent()
         intent.intent(false,Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM)

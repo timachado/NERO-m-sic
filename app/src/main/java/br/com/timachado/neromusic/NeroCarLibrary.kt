@@ -24,7 +24,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @UnstableApi
-internal class NeroCarLibrary(private val context:Context,private val scope:CoroutineScope):MediaLibrarySession.Callback{
+internal class NeroCarLibrary(private val context:Context,private val scope:CoroutineScope,
+    private val onTransportRequest:(Int)->Unit={}):MediaLibrarySession.Callback{
     private val root="nero-car-root"
     private val recentRoot="nero-resume-root"
     private val resumeId="nero-resume-last"
@@ -46,6 +47,7 @@ internal class NeroCarLibrary(private val context:Context,private val scope:Coro
             return SessionError.ERROR_PERMISSION_DENIED
         if(!trusted(controller)||!neroPlaybackCommandAllowed(NeroPlaybackAccess.allowed(),playerCommand))
             return SessionError.ERROR_PERMISSION_DENIED
+        onTransportRequest(playerCommand)
         return androidx.media3.session.SessionResult.RESULT_SUCCESS
     }
     override fun onCustomCommand(session:MediaSession,controller:MediaSession.ControllerInfo,customCommand:androidx.media3.session.SessionCommand,args:android.os.Bundle):ListenableFuture<androidx.media3.session.SessionResult>{

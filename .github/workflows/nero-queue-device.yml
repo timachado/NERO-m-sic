@@ -6,6 +6,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: nero-queue-device-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   queue-device:
     runs-on: ubuntu-latest

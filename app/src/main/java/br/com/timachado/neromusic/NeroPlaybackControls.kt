@@ -196,8 +196,11 @@ internal class NeroCompletionIntent {
 }
 internal enum class NeroCompletionAction { NONE, ADVANCE_QUEUE, EXTEND_RADIO, START_CURRENT }
 internal fun neroCompletionAction(requested:Boolean,automatic:Boolean,endPause:Boolean,state:Int,
-    next:Boolean,radio:Boolean,blocked:Boolean):NeroCompletionAction {
+    next:Boolean,radio:Boolean,blocked:Boolean,atTail:Boolean=false):NeroCompletionAction {
     if(!requested||blocked)return NeroCompletionAction.NONE
+    // Some end-of-item pauses are published while the old item is still READY.
+    // Advance only on Media3's own end reason plus a measured track boundary.
+    if(endPause&&next&&atTail)return NeroCompletionAction.ADVANCE_QUEUE
     if(state==Player.STATE_ENDED)return when {
         next->NeroCompletionAction.ADVANCE_QUEUE
         radio->NeroCompletionAction.EXTEND_RADIO
@@ -206,3 +209,6 @@ internal fun neroCompletionAction(requested:Boolean,automatic:Boolean,endPause:B
     return if(automatic&&(endPause||state==Player.STATE_IDLE))NeroCompletionAction.START_CURRENT
         else NeroCompletionAction.NONE
 }
+
+internal fun neroAtAudioTail(position:Long,duration:Long):Boolean =
+    duration>0L&&position>0L&&position>=duration-minOf(250L,duration/20L)

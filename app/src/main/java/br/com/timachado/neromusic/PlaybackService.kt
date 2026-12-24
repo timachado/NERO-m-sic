@@ -330,9 +330,12 @@ class PlaybackService : MediaLibraryService() {
             player.currentMediaItem?.isNeroVideo()!=false||TogetherFollowerPlayback.owns(player)||timerExpired()
         fun radioAllowed()=NativeMusicCatalog.enabled&&NeroAutoplay.enabled(applicationContext)&&
             player.repeatMode==Player.REPEAT_MODE_OFF&&NeroSleepTimer.deadline.value==null
+        fun atTail()=neroAtAudioTail(player.currentPosition,player.duration)
+        fun atCompletionBoundary()=player.playbackState==Player.STATE_ENDED||
+            (completionIntent.endPause&&player.hasNextMediaItem()&&atTail())
         fun nextAction(automatic:Boolean)=neroCompletionAction(
             completionIntent.requested(player.playWhenReady),automatic,completionIntent.endPause,
-            player.playbackState,player.hasNextMediaItem(),radioAllowed(),blocked())
+            player.playbackState,player.hasNextMediaItem(),radioAllowed(),blocked(),atTail())
         player.addListener(object:Player.Listener{
             override fun onMediaItemTransition(mediaItem:MediaItem?,reason:Int){
                 // A different selection invalidates the old job. Native automatic
@@ -378,14 +381,16 @@ class PlaybackService : MediaLibraryService() {
                 val item=p.currentMediaItem?:return
                 val index=p.currentMediaItemIndex
                 val automatic=item==automaticItem&&index==automaticIndex
-                if(p.playbackState!=Player.STATE_ENDED&&endedAttempt!=null){
+                if(!atCompletionBoundary()&&endedAttempt!=null){
                     cancelContinuation()
                     endedAttempt=null
                 }
                 if(p.isPlaying){NeroQueueTrace.clear()}
                 if(automatic&&!p.isPlaying&&!p.playWhenReady&&p.playerError==null&&p.currentPosition<1500L)
                     trace("Próxima faixa pausada")
-                if(p.playbackState==Player.STATE_ENDED){
+                if(!p.playWhenReady&&p.hasNextMediaItem()&&atTail()&&p.playerError==null)
+                    trace("Fim da faixa · próxima na fila")
+                if(atCompletionBoundary()){
                     if(endedAttempt==(item to index)||continuationJob?.isActive==true)return
                     val action=nextAction(automatic)
                     if(action==NeroCompletionAction.NONE){
@@ -405,7 +410,7 @@ class PlaybackService : MediaLibraryService() {
                         // callback order, and recheck after all events settle.
                         delay(10L)
                         fun valid()=p.currentMediaItem==item&&p.currentMediaItemIndex==index&&
-                            p.playbackState==Player.STATE_ENDED&&completionIntent.requested(p.playWhenReady)&&!blocked()
+                            atCompletionBoundary()&&completionIntent.requested(p.playWhenReady)&&!blocked()
                         if(!valid())return@launch
                         if(p.hasNextMediaItem()){
                             continuationJob=null
@@ -489,7 +494,13 @@ class PlaybackService : MediaLibraryService() {
         }
         val activity = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        session = MediaLibrarySession.Builder(this, player, NeroCarLibrary(applicationContext,timerScope)).setSessionActivity(activity).build()
+        session = MediaLibrarySession.Builder(this, player, NeroCarLibrary(applicationContext,timerScope){command->
+            if(command==Player.COMMAND_PLAY_PAUSE||command==Player.COMMAND_STOP){
+                completionIntent.cancel()
+                cancelContinuation()
+                endedAttempt=null
+            }
+        }).setSessionActivity(activity).build()
         // Refresh the existing native media notification after genuine playback transitions.
         // Never manufacture a playing state, start playback, or create another notification.
         // Let Media3 finish its normal state propagation before the single refresh.
