@@ -138,8 +138,9 @@ internal fun neroContinueQueuedAudio(requested:Boolean,hasNext:Boolean,video:Boo
 // can request a repair. Never treat an arbitrary stopped player as autoplay.
 internal enum class NeroHandoffAction { NONE, START_CURRENT, ADVANCE_QUEUE }
 internal fun neroHandoffAction(automatic:Boolean,endPause:Boolean,requested:Boolean,state:Int,
-    hasNext:Boolean,hasError:Boolean,suppressed:Boolean,video:Boolean,follower:Boolean,timerExpired:Boolean):NeroHandoffAction {
-    if((!automatic&&!endPause)||(!requested&&!endPause)||hasError||suppressed||
+    hasNext:Boolean,hasError:Boolean,suppressed:Boolean,video:Boolean,follower:Boolean,timerExpired:Boolean,
+    carriedIntent:Boolean=false):NeroHandoffAction {
+    if((!automatic&&!endPause)||(!requested&&!endPause&&!carriedIntent)||hasError||suppressed||
         video||follower||timerExpired)return NeroHandoffAction.NONE
     if(state==Player.STATE_ENDED)
         return if(hasNext)NeroHandoffAction.ADVANCE_QUEUE else NeroHandoffAction.NONE
@@ -147,22 +148,52 @@ internal fun neroHandoffAction(automatic:Boolean,endPause:Boolean,requested:Bool
     return NeroHandoffAction.NONE
 }
 
-// An explicit or system pause invalidates the one-shot native handoff, even
-// when callbacks for an automatic transition arrived in the same event batch.
+// Retain an already requested automatic transition across Media3 event batches.
+// A ticket is bounded, selection-specific and can be repaired at most once.
+// Explicit or system pauses revoke intent even when callbacks arrive out of order.
+internal data class NeroHandoffTarget(val mediaId:String,val index:Int)
+internal data class NeroHandoffTicket(val serial:Long,val target:NeroHandoffTarget,
+    val deadline:Long,val automatic:Boolean,val endPause:Boolean)
 internal class NeroHandoffEvents {
-    private var automatic=false
-    private var endPause=false
-    fun transition(reason:Int){
-        if(reason==Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)automatic=true
-        else cancel()
+    private var wanted=false
+    private var nextSerial=0L
+    private var pending:NeroHandoffTicket?=null
+    private var repaired=false
+    private fun arm(target:NeroHandoffTarget,automatic:Boolean,endPause:Boolean,now:Long){
+        val old=current(now)
+        if(old!=null&&old.target==target){
+            pending=old.copy(automatic=old.automatic||automatic,endPause=old.endPause||endPause)
+        }else{
+            pending=NeroHandoffTicket(++nextSerial,target,now+12000L,automatic,endPause)
+            repaired=false
+        }
     }
-    fun intent(requested:Boolean,reason:Int){
-        if(requested)endPause=false
-        else if(reason==Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM)endPause=true
-        else cancel()
+    fun transition(target:NeroHandoffTarget?,reason:Int,requested:Boolean,now:Long){
+        if(reason!=Player.MEDIA_ITEM_TRANSITION_REASON_AUTO||target==null){cancel();return}
+        if(!wanted&&!requested){cancel();return}
+        wanted=true
+        arm(target,true,false,now)
     }
-    fun cancel(){automatic=false;endPause=false}
-    fun consume():Pair<Boolean,Boolean> = (automatic to endPause).also{cancel()}
+    fun intent(requested:Boolean,reason:Int,target:NeroHandoffTarget?,now:Long){
+        if(requested){wanted=true;return}
+        if(reason==Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM&&wanted&&target!=null){
+            arm(target,false,true,now)
+        }else{
+            wanted=false
+            cancel()
+        }
+    }
+    fun current(now:Long):NeroHandoffTicket?{
+        if(pending?.let{now>=it.deadline}==true)cancel()
+        return pending
+    }
+    fun claim(serial:Long):Boolean{
+        if(pending?.serial!=serial||repaired)return false
+        repaired=true
+        return true
+    }
+    fun finish(serial:Long){if(pending?.serial==serial)cancel()}
+    fun cancel(){pending=null;repaired=false}
 }
 
 // Non-sensitive, in-memory status for the affected queue item, visible in

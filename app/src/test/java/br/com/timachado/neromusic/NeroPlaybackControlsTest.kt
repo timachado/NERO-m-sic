@@ -5,8 +5,8 @@ import org.junit.Test
 class NeroPlaybackControlsTest{
     private fun handoff(automatic:Boolean=true,endPause:Boolean=false,requested:Boolean=true,
         state:Int=Player.STATE_READY,next:Boolean=false,error:Boolean=false,suppressed:Boolean=false,
-        video:Boolean=false,follower:Boolean=false,expired:Boolean=false)=neroHandoffAction(
-            automatic,endPause,requested,state,next,error,suppressed,video,follower,expired)
+        video:Boolean=false,follower:Boolean=false,expired:Boolean=false,carriedIntent:Boolean=false)=neroHandoffAction(
+            automatic,endPause,requested,state,next,error,suppressed,video,follower,expired,carriedIntent)
 
     @Test fun automaticHandoffKeepsPlaybackButDoesNotOverridePauses(){
         assertEquals(NeroHandoffAction.NONE,handoff())
@@ -22,29 +22,74 @@ class NeroPlaybackControlsTest{
         assertEquals(NeroHandoffAction.NONE,handoff(endPause=true,requested=false,follower=true))
         assertEquals(NeroHandoffAction.NONE,handoff(endPause=true,requested=false,expired=true))
     }
-    @Test fun endOfItemPauseAndTransitionCanArriveInEitherOrder(){
+    private val oldTarget=NeroHandoffTarget("local:first",0)
+    private val newTarget=NeroHandoffTarget("local:second",1)
+    @Test fun delayedAutomaticPauseRetainsIntentAcrossEventBatches(){
         val events=NeroHandoffEvents()
-        events.transition(Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)
-        events.intent(false,Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM)
-        assertEquals(true to true,events.consume())
-        events.intent(false,Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM)
-        events.transition(Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)
-        assertEquals(true to true,events.consume())
-        assertEquals(false to false,events.consume())
+        events.intent(true,Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST,oldTarget,100L)
+        events.transition(newTarget,Player.MEDIA_ITEM_TRANSITION_REASON_AUTO,true,200L)
+        val ticket=events.current(201L)!!
+        // The first callback still reports READY and the previous run request.
+        assertEquals(NeroHandoffAction.NONE,handoff())
+        // A later snapshot is stopped even though no external pause was received.
+        assertEquals(ticket.serial,events.current(900L)!!.serial)
+        assertEquals(NeroHandoffAction.START_CURRENT,handoff(requested=false,carriedIntent=true))
+        assertTrue(events.claim(ticket.serial))
+        assertFalse(events.claim(ticket.serial))
+        events.finish(ticket.serial)
+        assertNull(events.current(1000L))
+    }
+    @Test fun endOfItemPauseAndTransitionCanArriveInEitherOrder(){
+        for(pauseFirst in listOf(false,true)){
+            val events=NeroHandoffEvents()
+            events.intent(true,Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST,oldTarget,100L)
+            if(pauseFirst)events.intent(false,Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM,oldTarget,200L)
+            events.transition(newTarget,Player.MEDIA_ITEM_TRANSITION_REASON_AUTO,!pauseFirst,201L)
+            if(!pauseFirst)events.intent(false,Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM,newTarget,202L)
+            val ticket=events.current(203L)!!
+            assertEquals(newTarget,ticket.target)
+            assertEquals(NeroHandoffAction.START_CURRENT,handoff(automatic=ticket.automatic,endPause=ticket.endPause,requested=false,carriedIntent=true))
+        }
     }
     @Test fun explicitPauseFocusLossAndReplacementInvalidatePendingHandoff(){
-        val events=NeroHandoffEvents()
         for(reason in listOf(Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST,
             Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS,
             Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY)){
-            events.transition(Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)
-            events.intent(false,Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM)
-            events.intent(false,reason)
-            assertEquals(false to false,events.consume())
+            val events=NeroHandoffEvents()
+            events.intent(true,Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST,oldTarget,100L)
+            events.transition(newTarget,Player.MEDIA_ITEM_TRANSITION_REASON_AUTO,true,200L)
+            val ticket=events.current(201L)!!
+            events.intent(false,reason,newTarget,202L)
+            assertNull(events.current(203L))
+            assertFalse(events.claim(ticket.serial))
+            // Late AUTO notification must not undo an explicit pause.
+            events.transition(newTarget,Player.MEDIA_ITEM_TRANSITION_REASON_AUTO,false,204L)
+            assertNull(events.current(205L))
         }
-        events.intent(false,Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM)
-        events.transition(Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED)
-        assertEquals(false to false,events.consume())
+        val events=NeroHandoffEvents()
+        events.intent(true,Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST,oldTarget,100L)
+        events.intent(false,Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM,oldTarget,200L)
+        events.transition(newTarget,Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED,false,201L)
+        assertNull(events.current(202L))
+    }
+    @Test fun duplicateCallbacksDoNotRearmAndExpiredTicketCannotRestart(){
+        val events=NeroHandoffEvents()
+        events.intent(true,Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST,oldTarget,100L)
+        events.transition(newTarget,Player.MEDIA_ITEM_TRANSITION_REASON_AUTO,true,200L)
+        val first=events.current(201L)!!
+        assertTrue(events.claim(first.serial))
+        events.transition(newTarget,Player.MEDIA_ITEM_TRANSITION_REASON_AUTO,true,300L)
+        assertEquals(first.serial,events.current(301L)!!.serial)
+        assertFalse(events.claim(first.serial))
+        assertNull(events.current(12200L))
+        assertFalse(events.claim(first.serial))
+    }
+    @Test fun carriedIntentNeverOverridesErrorSuppressionTimerOrAnUnrelatedItem(){
+        assertEquals(NeroHandoffAction.NONE,handoff(requested=false,carriedIntent=true,error=true))
+        assertEquals(NeroHandoffAction.NONE,handoff(requested=false,carriedIntent=true,suppressed=true))
+        assertEquals(NeroHandoffAction.NONE,handoff(requested=false,carriedIntent=true,expired=true))
+        assertEquals(NeroHandoffAction.NONE,handoff(automatic=false,requested=false,carriedIntent=true))
+        assertEquals(NeroHandoffAction.NONE,handoff(state=Player.STATE_ENDED,requested=false,carriedIntent=true,next=false))
     }
     @Test fun queuedContinuationRespectsPauseAndOwnership(){
         assertTrue(neroContinueQueuedAudio(true,true,false,false,false))
