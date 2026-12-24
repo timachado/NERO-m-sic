@@ -52,7 +52,7 @@ private object ReleaseDiscovery {
         val previous=cache[genre]
         val now=System.currentTimeMillis()
         if(!force&&previous!=null&&previous.day==day&&(!previous.partial||now-previous.at in 0L..900000L))return@withLock previous
-        val rotation=if(previous?.day==day)previous.revision+(if(force)1 else 0)else 0
+        val rotation=if(previous!=null&&previous.day==day)previous.revision+(if(force)1 else 0)else 0
         val groups=mutableListOf<List<NativeCollection>>()
         var errors=0
         val plans=featuredAlbumGenres(genre,day.toEpochDay(),rotation)
