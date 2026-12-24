@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - candidate/nero-player-288
+      - candidate/nero-player-288-device
   workflow_dispatch:
 permissions:
   contents: read
@@ -29,7 +30,8 @@ jobs:
         run: |
           set -euo pipefail
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -n 1)"
-          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" 'platforms;android-36' 'build-tools;36.0.0' 'emulator' 'system-images;android-30;google_apis;x86_64'
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" 'platforms;android-36' 'build-tools;36.0.0' 'platform-tools' 'emulator' 'system-images;android-30;google_apis;x86_64'
+          test -x "$ANDROID_HOME/platform-tools/adb"
           test -e /dev/kvm
           sudo chmod a+rw /dev/kvm
           printf 'no\n' | "$(dirname "$SDKMANAGER")/avdmanager" create avd -n nero_queue_ci -k 'system-images;android-30;google_apis;x86_64' --force
@@ -40,17 +42,19 @@ jobs:
           "$ANDROID_HOME/emulator/emulator" -avd nero_queue_ci -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot > /tmp/nero-emulator.log 2>&1 &
           emulator_pid=$!
           trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
-          timeout 180 adb wait-for-device
+          ADB="$ANDROID_HOME/platform-tools/adb"
+          "$ADB" start-server
+          timeout 180 "$ADB" wait-for-device
           booted=""
           for _ in $(seq 1 180); do
-            if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == "1" ]]; then booted=1; break; fi
+            if [[ "$("$ADB" shell getprop sys.boot_completed | tr -d '\r')" == "1" ]]; then booted=1; break; fi
             sleep 2
           done
           test "$booted" = 1
-          adb shell input keyevent 82
-          adb shell settings put global window_animation_scale 0
-          adb shell settings put global transition_animation_scale 0
-          adb shell settings put global animator_duration_scale 0
+          "$ADB" shell input keyevent 82
+          "$ADB" shell settings put global window_animation_scale 0
+          "$ADB" shell settings put global transition_animation_scale 0
+          "$ADB" shell settings put global animator_duration_scale 0
           gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=br.com.timachado.neromusic.NeroQueueDeviceTest --no-daemon --max-workers=2 --stacktrace
       - name: Upload test evidence
         if: always()
