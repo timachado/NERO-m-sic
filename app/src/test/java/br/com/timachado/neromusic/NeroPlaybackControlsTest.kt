@@ -84,6 +84,15 @@ class NeroPlaybackControlsTest{
         assertNull(events.current(12200L))
         assertFalse(events.claim(first.serial))
     }
+    @Test fun aReadyCallbackDoesNotConfirmPlaybackWithoutForwardProgress(){
+        val progress=NeroHandoffProgress()
+        assertFalse(progress.confirmed(true,120000L,100L))
+        assertFalse(progress.confirmed(true,120000L,1000L))
+        assertFalse(progress.confirmed(false,0L,1100L))
+        assertFalse(progress.confirmed(true,0L,1200L))
+        assertFalse(progress.confirmed(true,300L,1500L))
+        assertTrue(progress.confirmed(true,800L,2000L))
+    }
     @Test fun carriedIntentNeverOverridesErrorSuppressionTimerOrAnUnrelatedItem(){
         assertEquals(NeroHandoffAction.NONE,handoff(requested=false,carriedIntent=true,error=true))
         assertEquals(NeroHandoffAction.NONE,handoff(requested=false,carriedIntent=true,suppressed=true))

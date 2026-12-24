@@ -433,6 +433,7 @@ class PlaybackService : MediaLibraryService() {
                     // Do not consume a transition merely because the first callback still
                     // says READY/BUFFERING. Observe the settled selection and later changes.
                     delay(40L)
+                    val progress=NeroHandoffProgress()
                     while(true){
                         val ticket=handoffEvents.current(handoffClock())?:break
                         if(ticket.serial!=initial.serial)break
@@ -442,7 +443,7 @@ class PlaybackService : MediaLibraryService() {
                             handoffEvents.finish(ticket.serial)
                             break
                         }
-                        if(p.isPlaying&&p.currentPosition>=1000L){
+                        if(progress.confirmed(p.isPlaying,p.currentPosition,handoffClock())){
                             handoffEvents.finish(ticket.serial)
                             break
                         }

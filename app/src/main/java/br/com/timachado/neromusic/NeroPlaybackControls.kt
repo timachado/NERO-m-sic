@@ -196,6 +196,24 @@ internal class NeroHandoffEvents {
     fun cancel(){pending=null;repaired=false}
 }
 
+// A READY/isPlaying callback alone does not prove that the next selection
+// started; require actual forward progress across two or more observations.
+internal class NeroHandoffProgress {
+    private var since:Long?=null
+    private var startPosition=0L
+    private var lastPosition=0L
+    fun confirmed(playing:Boolean,position:Long,now:Long):Boolean{
+        if(!playing){since=null;return false}
+        val previous=since
+        if(previous==null||position<lastPosition){
+            since=now;startPosition=position;lastPosition=position
+            return false
+        }
+        lastPosition=position
+        return now-previous>=750L&&position-startPosition>=500L
+    }
+}
+
 // Non-sensitive, in-memory status for the affected queue item, visible in
 // the normal player without requiring ADB or collecting listening history.
 internal object NeroQueueTrace {
