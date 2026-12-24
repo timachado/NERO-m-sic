@@ -309,139 +309,167 @@ class PlaybackService : MediaLibraryService() {
                 lastRecorded = id
             }
         })
-        var autoplayJob:Job?=null
-        var handoffJob:Job?=null
-        val handoffEvents=NeroHandoffEvents()
+        // A single continuation owner handles both native queue boundaries and
+        // recommendation extension. An END_OF_MEDIA_ITEM pause is not user intent.
+        var continuationJob:Job?=null
+        val completionIntent=NeroCompletionIntent()
+        var endedAttempt:Pair<MediaItem,Int>?=null
         var automaticItem:MediaItem?=null
         var automaticIndex=-1
         var lastPauseReason:Int?=null
         NeroQueueTrace.clear()
         fun timerExpired()=NeroSleepTimer.deadline.value?.let{it<=android.os.SystemClock.elapsedRealtime()}==true
-        // At most one extension per end event. A user pause, replacement or repeat
-        // change invalidates the pending extension.
+        fun cancelContinuation(){continuationJob?.cancel();continuationJob=null}
+        fun trace(detail:String){
+            val current=player.currentMediaItem?:return
+            NeroQueueTrace.record(current.mediaId,lastPauseReason,player.playbackState,
+                player.playbackSuppressionReason,detail,player.mediaItemCount,player.hasNextMediaItem())
+        }
+        fun blocked()=player.playerError!=null||
+            player.playbackSuppressionReason!=Player.PLAYBACK_SUPPRESSION_REASON_NONE||
+            player.currentMediaItem?.isNeroVideo()!=false||TogetherFollowerPlayback.owns(player)||timerExpired()
+        fun radioAllowed()=NativeMusicCatalog.enabled&&NeroAutoplay.enabled(applicationContext)&&
+            player.repeatMode==Player.REPEAT_MODE_OFF&&NeroSleepTimer.deadline.value==null
+        fun nextAction(automatic:Boolean)=neroCompletionAction(
+            completionIntent.requested(player.playWhenReady),automatic,completionIntent.endPause,
+            player.playbackState,player.hasNextMediaItem(),radioAllowed(),blocked())
         player.addListener(object:Player.Listener{
-            override fun onPlaybackStateChanged(state:Int){
-                if(state!=Player.STATE_ENDED){autoplayJob?.cancel();return}
-                // A remaining queued item takes precedence over radio extension.
-                if(neroContinueQueuedAudio(player.playWhenReady,player.hasNextMediaItem(),
-                    player.currentMediaItem?.isNeroVideo()==true,TogetherFollowerPlayback.owns(player),
-                    NeroSleepTimer.deadline.value?.let{it<=android.os.SystemClock.elapsedRealtime()}==true)){
-                    val endedItem=player.currentMediaItem
-                    val endedIndex=player.currentMediaItemIndex
-                    autoplayJob?.cancel()
-                    autoplayJob=timerScope.launch{
-                        delay(1L)
-                        if(player.playbackState==Player.STATE_ENDED&&player.currentMediaItem==endedItem&&
-                            player.currentMediaItemIndex==endedIndex&&neroContinueQueuedAudio(player.playWhenReady,
-                                player.hasNextMediaItem(),player.currentMediaItem?.isNeroVideo()==true,
-                                TogetherFollowerPlayback.owns(player),NeroSleepTimer.deadline.value?.let{it<=android.os.SystemClock.elapsedRealtime()}==true)){
-                            // Release the reference before the seek's synchronous event callbacks.
-                            autoplayJob=null
-                            player.seekToNextMediaItem()
-                            if(player.playerError==null&&player.playbackSuppressionReason==Player.PLAYBACK_SUPPRESSION_REASON_NONE&&
-                                player.currentMediaItem?.isNeroVideo()==false&&!TogetherFollowerPlayback.owns(player)&&!timerExpired()){
-                                if(player.playbackState==Player.STATE_IDLE)player.prepare()
-                                player.play()
-                            }
-                        }
-                    }
-                    return
-                }
-                if(TogetherFollowerPlayback.owns(player)||player.currentMediaItem?.isNeroVideo()==true||!NativeMusicCatalog.enabled||!NeroAutoplay.enabled(applicationContext)||!player.playWhenReady||
-                    player.repeatMode!=Player.REPEAT_MODE_OFF||NeroSleepTimer.deadline.value!=null)return
-                val seedItem=player.currentMediaItem?:return
-                val seed=youtubeRefFromItem(seedItem)?.let(::musicHitFromRef)?:return
-                if(!NeroSupabase.identityReady.value)return
-                val owner=NeroSupabase.activeUid.value
-                val selectedGenre=seedItem.playbackOrigin()?.takeIf{it.kind=="search"}?.name
-                val profile=neroContinuity(seed,selectedGenre)
-                if(profile.genres.isEmpty())return
-                val ids=(0 until player.mediaItemCount).map{player.getMediaItemAt(it).mediaId}
-                val excluded=(ids+history(applicationContext).map{it.id}+runCatching{scopedHiddenSongs(applicationContext,owner)}.getOrElse{return}).map{it.removePrefix("youtube:")}.toSet()
-                autoplayJob?.cancel()
-                autoplayJob=timerScope.launch{
-                    try{
-                        val next=onlineRadio(seed,excluded,selectedGenre).take(10)
-                        if(next.isEmpty()||!NeroAutoplay.enabled(applicationContext)||!player.playWhenReady||
-                            player.playbackState!=Player.STATE_ENDED||player.repeatMode!=Player.REPEAT_MODE_OFF||
-                            NeroSleepTimer.deadline.value!=null||TogetherFollowerPlayback.owns(player)||
-                            !NeroSupabase.identityReady.value||NeroSupabase.activeUid.value!=owner||
-                            player.currentMediaItem!=seedItem||
-                            (0 until player.mediaItemCount).map{player.getMediaItemAt(it).mediaId}!=ids)return@launch
-                        val hiddenNow=runCatching{scopedHiddenSongs(applicationContext,owner)}.getOrElse{return@launch}
-                        val valid=next.filter{it.id !in hiddenNow&&profile.accepts(it)}
-                        if(valid.isEmpty())return@launch
-                        val continuation=valid.map{it.queueItem()}.let{items->
-                            profile.genreLabel?.let{items.withOrigin(PlaybackOrigin("search",it,""))}?:items
-                        }
-                        // Timeline changes notify listeners synchronously. Do not cancel
-                        // the very coroutine that is committing the new queue.
-                        autoplayJob=null
-                        player.setMediaItems(listOf(seedItem)+continuation,1,0L)
-                        player.prepare()
-                        player.play()
-                    }catch(e:CancellationException){throw e}catch(_:Exception){/* End normally if no more tracks can be found. */}
-                }
-            }
             override fun onMediaItemTransition(mediaItem:MediaItem?,reason:Int){
-                handoffEvents.transition(reason)
+                // A different selection invalidates the old job. Native automatic
+                // transitions retain any pending end-of-item pause from the same boundary.
+                cancelContinuation()
+                endedAttempt=null
+                completionIntent.transition(reason)
                 if(reason==Player.MEDIA_ITEM_TRANSITION_REASON_AUTO){
                     automaticItem=mediaItem
                     automaticIndex=player.currentMediaItemIndex
                 }else{
                     automaticItem=null
                     automaticIndex=-1
-                    NeroQueueTrace.clear()
-                    handoffJob?.cancel()
                 }
+                NeroQueueTrace.clear()
                 android.util.Log.d("NeroPlayback","transition reason="+reason+" state="+player.playbackState+
                     " requested="+player.playWhenReady+" suppression="+player.playbackSuppressionReason)
             }
             override fun onPlayWhenReadyChanged(playWhenReady:Boolean,reason:Int){
-                handoffEvents.intent(playWhenReady,reason)
+                completionIntent.intent(playWhenReady,reason)
                 lastPauseReason=if(playWhenReady)null else reason
-                if(!playWhenReady){
-                    autoplayJob?.cancel()
-                    if(reason!=Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM)handoffJob?.cancel()
+                // In 287 every false callback cancelled the pending end job,
+                // including the player's own end-of-item pause.
+                if(!playWhenReady&&reason!=Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM){
+                    cancelContinuation()
+                    endedAttempt=null
                 }
+                if(playWhenReady)NeroQueueTrace.clear()
                 android.util.Log.d("NeroPlayback","intent="+playWhenReady+" reason="+reason+
                     " state="+player.playbackState+" suppression="+player.playbackSuppressionReason)
             }
+            override fun onPositionDiscontinuity(oldPosition:Player.PositionInfo,newPosition:Player.PositionInfo,reason:Int){
+                if(reason==Player.DISCONTINUITY_REASON_SEEK){
+                    completionIntent.cancel()
+                    cancelContinuation()
+                    endedAttempt=null
+                    automaticItem=null
+                    automaticIndex=-1
+                    NeroQueueTrace.clear()
+                }
+            }
             override fun onEvents(p:Player,events:Player.Events){
-                val (automatic,endPause)=handoffEvents.consume()
-                val current=p.currentMediaItem
-                // A visible diagnostic is restricted to an automatic queue
-                // transition that failed to start. Never log titles or URLs.
-                if(current!=null&&current==automaticItem&&p.currentMediaItemIndex==automaticIndex&&
-                    !p.isPlaying&&p.playerError==null&&p.currentPosition<1500L&&
-                    (!p.playWhenReady||p.playbackState==Player.STATE_IDLE)){
-                    NeroQueueTrace.record(current.mediaId, lastPauseReason, p.playbackState, p.playbackSuppressionReason)
-                }else if(p.isPlaying||current!=automaticItem||p.playerError!=null)NeroQueueTrace.clear()
-                if(!automatic&&!endPause)return
                 val item=p.currentMediaItem?:return
                 val index=p.currentMediaItemIndex
-                fun action()=neroHandoffAction(automatic,endPause,p.playWhenReady,p.playbackState,
-                    p.hasNextMediaItem(),p.playerError!=null,p.playbackSuppressionReason!=Player.PLAYBACK_SUPPRESSION_REASON_NONE,
-                    p.currentMediaItem?.isNeroVideo()!=false,TogetherFollowerPlayback.owns(p),timerExpired())
-                if(action()==NeroHandoffAction.NONE)return
-                handoffJob?.cancel()
-                handoffJob=timerScope.launch{
-                    // Wait for Media3 to publish the complete transition rather than
-                    // play() reentrantly while the old state is still being dispatched.
-                    delay(1L)
-                    if(p.currentMediaItem!=item||p.currentMediaItemIndex!=index)return@launch
-                    val next=action()
-                    if(next==NeroHandoffAction.NONE)return@launch
-                    handoffJob=null
-                    autoplayJob?.cancel()
-                    autoplayJob=null
-                    if(next==NeroHandoffAction.ADVANCE_QUEUE)p.seekToNextMediaItem()
-                    if(p.currentMediaItem==null||p.playerError!=null||
-                        p.playbackSuppressionReason!=Player.PLAYBACK_SUPPRESSION_REASON_NONE||
-                        p.currentMediaItem?.isNeroVideo()==true||TogetherFollowerPlayback.owns(p)||timerExpired())return@launch
+                val automatic=item==automaticItem&&index==automaticIndex
+                if(p.playbackState!=Player.STATE_ENDED&&endedAttempt!=null){
+                    cancelContinuation()
+                    endedAttempt=null
+                }
+                if(p.isPlaying){NeroQueueTrace.clear()}
+                if(automatic&&!p.isPlaying&&!p.playWhenReady&&p.playerError==null&&p.currentPosition<1500L)
+                    trace("Próxima faixa pausada")
+                if(p.playbackState==Player.STATE_ENDED){
+                    if(endedAttempt==(item to index)||continuationJob?.isActive==true)return
+                    val action=nextAction(automatic)
+                    if(action==NeroCompletionAction.NONE){
+                        trace(when{
+                            blocked()->"Fim · reprodução impedida"
+                            !completionIntent.requested(p.playWhenReady)->"Fim · intenção de reprodução pausada"
+                            p.hasNextMediaItem()->"Fim · próxima faixa pendente"
+                            !NeroAutoplay.enabled(applicationContext)->"Fim da fila · Autoplay desativado"
+                            !radioAllowed()->"Fim da fila · extensão indisponível"
+                            else->"Fim da fila"
+                        })
+                        return
+                    }
+                    endedAttempt=item to index
+                    continuationJob=timerScope.launch{
+                        // Decide from the final event snapshot, not the individual
+                        // callback order, and recheck after all events settle.
+                        delay(10L)
+                        fun valid()=p.currentMediaItem==item&&p.currentMediaItemIndex==index&&
+                            p.playbackState==Player.STATE_ENDED&&completionIntent.requested(p.playWhenReady)&&!blocked()
+                        if(!valid())return@launch
+                        if(p.hasNextMediaItem()){
+                            continuationJob=null
+                            trace("Avançando para a próxima faixa")
+                            p.seekToNextMediaItem()
+                            if(p.currentMediaItemIndex!=index&&!blocked()){
+                                // If a seek leaves an ended or idle engine, rebuild
+                                // the current source before asserting play intent.
+                                if(p.playbackState==Player.STATE_ENDED)p.stop()
+                                if(p.playbackState==Player.STATE_IDLE)p.prepare()
+                                p.play()
+                            }else trace("Próxima faixa não selecionada ou impedida")
+                            return@launch
+                        }
+                        if(!radioAllowed()){trace("Fim da fila · extensão indisponível");return@launch}
+                        val seed=youtubeRefFromItem(item)?.let(::musicHitFromRef)
+                        if(seed==null){trace("Fim da fila · sem faixa online para recomendação");return@launch}
+                        if(!NeroSupabase.identityReady.value){trace("Fim da fila · conta carregando");return@launch}
+                        val owner=NeroSupabase.activeUid.value
+                        val selectedGenre=item.playbackOrigin()?.takeIf{it.kind=="search"}?.name
+                        val profile=neroContinuity(seed,selectedGenre)
+                        if(profile.genres.isEmpty()){trace("Fim da fila · gênero não identificado");return@launch}
+                        val ids=(0 until p.mediaItemCount).map{p.getMediaItemAt(it).mediaId}
+                        val hidden=runCatching{scopedHiddenSongs(applicationContext,owner)}.getOrElse{
+                            trace("Fim da fila · preferências indisponíveis");return@launch
+                        }
+                        val excluded=(ids+history(applicationContext).map{it.id}+hidden).map{it.removePrefix("youtube:")}.toSet()
+                        trace("Procurando próximas faixas")
+                        try{
+                            val rows=onlineRadio(seed,excluded,selectedGenre).take(10)
+                            if(!valid()||!radioAllowed()||!NeroSupabase.identityReady.value||
+                                NeroSupabase.activeUid.value!=owner||
+                                (0 until p.mediaItemCount).map{p.getMediaItemAt(it).mediaId}!=ids)return@launch
+                            val hiddenNow=runCatching{scopedHiddenSongs(applicationContext,owner)}.getOrElse{
+                                trace("Fim da fila · preferências indisponíveis");return@launch
+                            }
+                            val next=rows.filter{it.id !in hiddenNow&&profile.accepts(it)}
+                            if(next.isEmpty()){trace("Fim da fila · sem sugestões compatíveis");return@launch}
+                            val items=next.map{it.queueItem()}.let{queue->
+                                profile.genreLabel?.let{queue.withOrigin(PlaybackOrigin("search",it,""))}?:queue
+                            }
+                            continuationJob=null
+                            p.stop()
+                            p.setMediaItems(listOf(item)+items,1,0L)
+                            p.prepare()
+                            p.play()
+                        }catch(e:CancellationException){throw e}
+                        catch(_:Exception){trace("Fim da fila · recomendações indisponíveis")}
+                    }
+                    return
+                }
+                // A native transition may select the next item yet leave it
+                // paused. Resume only a documented internal end pause, never
+                // after an explicit pause, loss of focus or a timer expiration.
+                if(!automatic||nextAction(true)!=NeroCompletionAction.START_CURRENT)return
+                if(continuationJob?.isActive==true)return
+                trace("Preparando próxima faixa")
+                continuationJob=timerScope.launch{
+                    delay(10L)
+                    if(p.currentMediaItem!=item||p.currentMediaItemIndex!=index||
+                        nextAction(true)!=NeroCompletionAction.START_CURRENT)return@launch
+                    continuationJob=null
                     if(p.playbackState==Player.STATE_IDLE)p.prepare()
                     p.play()
-                    android.util.Log.d("NeroPlayback","queued handoff="+next+" requested="+p.playWhenReady)
                 }
             }
         })
@@ -449,7 +477,13 @@ class PlaybackService : MediaLibraryService() {
             NeroSleepTimer.deadline.collectLatest { deadline ->
                 if(deadline!=null){
                     delay((deadline-android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L))
-                    if(NeroSleepTimer.deadline.value==deadline){player.pause();NeroSleepTimer.cancel()}
+                    if(NeroSleepTimer.deadline.value==deadline){
+                        completionIntent.cancel()
+                        cancelContinuation()
+                        endedAttempt=null
+                        player.pause()
+                        NeroSleepTimer.cancel()
+                    }
                 }
             }
         }

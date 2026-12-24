@@ -167,12 +167,42 @@ internal class NeroHandoffEvents {
 // Non-sensitive, in-memory status for the affected queue item, visible in
 // the normal player without requiring ADB or collecting listening history.
 internal object NeroQueueTrace {
-    data class Status(val mediaId:String,val pauseReason:Int?,val state:Int,val suppression:Int){
-        val message:String get()="Transição automática · estado "+state+
-            " · pausa "+(pauseReason?.toString()?:"—")+" · foco "+suppression
+    data class Status(val mediaId:String,val pauseReason:Int?,val state:Int,val suppression:Int,
+        val detail:String,val count:Int,val next:Boolean){
+        val message:String get()=detail+" · fila "+count+" · próxima "+(if(next)"sim" else "não")+
+            " · estado "+state+" · pausa "+(pauseReason?.toString()?:"—")+" · foco "+suppression
     }
     private val mutable=kotlinx.coroutines.flow.MutableStateFlow<Status?>(null)
     val status: kotlinx.coroutines.flow.StateFlow<Status?> = mutable
     fun clear(){mutable.value=null}
-    fun record(id:String,reason:Int?,state:Int,suppression:Int){mutable.value=Status(id,reason,state,suppression)}
+    fun record(id:String,reason:Int?,state:Int,suppression:Int,detail:String,count:Int,next:Boolean){
+        mutable.value=Status(id,reason,state,suppression,detail,count,next)
+    }
+}
+
+// Persist the player's internal end pause across onEvents batches. A genuine
+// pause, focus loss, remote stop or replacement invalidates that intent.
+internal class NeroCompletionIntent {
+    var endPause=false
+        private set
+    fun intent(requested:Boolean,reason:Int){
+        endPause=!requested&&reason==Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM
+    }
+    fun transition(reason:Int){
+        if(reason!=Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)endPause=false
+    }
+    fun requested(actual:Boolean)=actual||endPause
+    fun cancel(){endPause=false}
+}
+internal enum class NeroCompletionAction { NONE, ADVANCE_QUEUE, EXTEND_RADIO, START_CURRENT }
+internal fun neroCompletionAction(requested:Boolean,automatic:Boolean,endPause:Boolean,state:Int,
+    next:Boolean,radio:Boolean,blocked:Boolean):NeroCompletionAction {
+    if(!requested||blocked)return NeroCompletionAction.NONE
+    if(state==Player.STATE_ENDED)return when {
+        next->NeroCompletionAction.ADVANCE_QUEUE
+        radio->NeroCompletionAction.EXTEND_RADIO
+        else->NeroCompletionAction.NONE
+    }
+    return if(automatic&&(endPause||state==Player.STATE_IDLE))NeroCompletionAction.START_CURRENT
+        else NeroCompletionAction.NONE
 }

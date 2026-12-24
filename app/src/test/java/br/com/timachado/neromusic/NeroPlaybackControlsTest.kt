@@ -3,6 +3,53 @@ import androidx.media3.common.Player
 import org.junit.Assert.*
 import org.junit.Test
 class NeroPlaybackControlsTest{
+    @Test fun naturalEndAdvancesExistingQueueEvenIfMedia3PausesBetweenCallbacks(){
+        val intent=NeroCompletionIntent()
+        intent.intent(true,Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+        assertEquals(NeroCompletionAction.ADVANCE_QUEUE,neroCompletionAction(
+            intent.requested(true),false,intent.endPause,Player.STATE_ENDED,true,true,false))
+        intent.intent(false,Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM)
+        repeat(3){
+            // The same decision is still valid after a separate event batch.
+            assertEquals(NeroCompletionAction.ADVANCE_QUEUE,neroCompletionAction(
+                intent.requested(false),false,intent.endPause,Player.STATE_ENDED,true,true,false))
+        }
+        intent.transition(Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)
+        assertEquals(NeroCompletionAction.START_CURRENT,neroCompletionAction(
+            intent.requested(false),true,intent.endPause,Player.STATE_READY,false,true,false))
+        intent.intent(true,Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+        assertEquals(NeroCompletionAction.NONE,neroCompletionAction(
+            intent.requested(true),true,intent.endPause,Player.STATE_READY,false,true,false))
+    }
+    @Test fun lastQueueItemUsesRadioOnlyWhenEnabledAndDoesNotReplayFinalItem(){
+        val intent=NeroCompletionIntent()
+        intent.intent(false,Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM)
+        assertEquals(NeroCompletionAction.EXTEND_RADIO,neroCompletionAction(
+            intent.requested(false),false,intent.endPause,Player.STATE_ENDED,false,true,false))
+        assertEquals(NeroCompletionAction.NONE,neroCompletionAction(
+            intent.requested(false),false,intent.endPause,Player.STATE_ENDED,false,false,false))
+    }
+    @Test fun naturalEndNeverOverridesIntentionalPauseFocusLossOrTimer(){
+        for(reason in listOf(Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST,
+            Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS,
+            Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY,
+            Player.PLAY_WHEN_READY_CHANGE_REASON_REMOTE)){
+            val intent=NeroCompletionIntent()
+            intent.intent(false,Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM)
+            intent.intent(false,reason)
+            assertEquals(NeroCompletionAction.NONE,neroCompletionAction(
+                intent.requested(false),true,intent.endPause,Player.STATE_ENDED,true,true,false))
+        }
+        assertEquals(NeroCompletionAction.NONE,neroCompletionAction(
+            true,false,true,Player.STATE_ENDED,true,true,true))
+        val intent=NeroCompletionIntent()
+        intent.intent(false,Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM)
+        intent.transition(Player.MEDIA_ITEM_TRANSITION_REASON_SEEK)
+        assertFalse(intent.requested(false))
+        intent.intent(false,Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM)
+        intent.cancel()
+        assertFalse(intent.requested(false))
+    }
     private fun handoff(automatic:Boolean=true,endPause:Boolean=false,requested:Boolean=true,
         state:Int=Player.STATE_READY,next:Boolean=false,error:Boolean=false,suppressed:Boolean=false,
         video:Boolean=false,follower:Boolean=false,expired:Boolean=false)=neroHandoffAction(
