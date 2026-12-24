@@ -2,10 +2,10 @@
   "applicationId": "br.com.timachado.neromusic",
   "channel": "stable",
   "published": true,
-  "versionCode": 285,
-  "versionName": "2.0.3",
-  "downloadUrl": "https://github.com/timachado/NERO-m-sic/releases/download/v2.0.3/NERO-Music.apk",
-  "sha256": "f976afc887b5f0ed03c2a3833c45f2c346c029978ce5cd750104ce4708aea7df",
-  "publishedAt": "2026-12-19T18:57:51Z",
-  "releaseNotes": "Atualização de estabilidade da reprodução.\n\n• Motor padrão de áudio restaurado e homologado pelo proprietário.\n• Correções de reprodução e transição entre faixas.\n• Crossfade, normalização e pré-carregamento temporariamente suspensos para priorizar estabilidade.\n• NERO Vibe, modo Palco, letras, Together e biblioteca preservados.\n• Teste de áudio offline disponível no Equalizador.\n"
+  "versionCode": 287,
+  "versionName": "2.0.5",
+  "downloadUrl": "https://github.com/timachado/NERO-m-sic/releases/download/v2.0.5/NERO-Music.apk",
+  "sha256": "fac8fcab76017ccebcc870805f7b86287a60d9305ae9b8602d1a4d586ece7e95",
+  "publishedAt": "2026-12-24T12:15:25Z",
+  "releaseNotes": "Atualização de estabilidade da reprodução.\n\n• Ajustes na continuidade entre faixas existentes na fila e no avanço manual.\n• Preservação da intenção de reprodução e das pausas manuais, do foco de áudio e do temporizador.\n• Diagnóstico detalhado para facilitar a identificação de falhas de reprodução e transição.\n• NERO Vibe, modo Palco, letras, Together e biblioteca preservados.\n• Crossfade, normalização e pré-carregamento permanecem temporariamente suspensos para priorizar estabilidade.\n"
 }
