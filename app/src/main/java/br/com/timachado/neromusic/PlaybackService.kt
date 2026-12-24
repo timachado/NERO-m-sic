@@ -409,6 +409,17 @@ class PlaybackService : MediaLibraryService() {
                 android.util.Log.d("NeroPlayback","intent="+playWhenReady+" reason="+reason+
                     " state="+player.playbackState+" suppression="+player.playbackSuppressionReason)
             }
+            override fun onPlayerError(error:androidx.media3.common.PlaybackException){
+                // Never let a handoff ticket become an error-recovery or access retry.
+                handoffEvents.cancel()
+                handoffJob?.cancel();handoffJob=null
+            }
+            override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason:Int){
+                if(playbackSuppressionReason!=Player.PLAYBACK_SUPPRESSION_REASON_NONE){
+                    handoffEvents.cancel()
+                    handoffJob?.cancel();handoffJob=null
+                }
+            }
             override fun onEvents(p:Player,events:Player.Events){
                 val current=p.currentMediaItem
                 if(current!=null&&current==automaticItem&&p.currentMediaItemIndex==automaticIndex&&
