@@ -3,6 +3,12 @@ import androidx.media3.common.PlaybackException
 import org.junit.Assert.*
 import org.junit.Test
 class NeroVideoDiagnosticsTest{
+    @Test fun deniedAccessUsesHttpEvidenceNotFormatGuess(){
+        assertEquals(NeroVideoFailure.HTTP,neroVideoFailure(2004,true,403,false))
+        val d=NeroVideoDiagnostic("private",0,NeroVideoFailure.HTTP,2004,403)
+        assertEquals("A fonte recusou o acesso ao vídeo.",d.label)
+        assertFalse(d.label.contains("private"))
+    }
     @Test fun classifyActualEvidence(){
         assertEquals(NeroVideoFailure.FORMAT,neroVideoFailure(2000,true,null,false))
         assertEquals(NeroVideoFailure.HTTP,neroVideoFailure(2004,false,403,false))

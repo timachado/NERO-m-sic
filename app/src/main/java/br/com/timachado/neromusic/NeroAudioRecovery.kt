@@ -26,7 +26,8 @@ internal fun neroCanRecoverAudio(sameSelection:Boolean,sameError:Boolean,idle:Bo
 
 internal fun neroAudioReason(code:Int,http:Int?,network:Boolean,source:Boolean):String {
     val reason=when {
-        http==401||http==403 -> "A fonte recusou o acesso à faixa."
+        http==401 -> "A fonte exige acesso autorizado à faixa."
+        http==403 -> "A fonte recusou o acesso à faixa."
         http==404||http==410 -> "Faixa indisponível na fonte."
         http==429 -> "Limite temporário da fonte. Aguarde antes de tentar novamente."
         http!=null -> "A fonte de áudio não respondeu como esperado."
@@ -36,7 +37,7 @@ internal fun neroAudioReason(code:Int,http:Int?,network:Boolean,source:Boolean):
         code in 4000..4999 -> "O aparelho não conseguiu decodificar o áudio."
         code in 5000..5999 -> "Falha na saída de áudio do aparelho."
         source -> "Não foi possível obter o áudio desta faixa."
-        else -> neroPlaybackErrorMessage(code)
+        else -> neroPlaybackErrorText(code)
     }
     return reason+" · Media3 "+code+(http?.let{" · HTTP "+it}?:"")
 }
@@ -68,13 +69,21 @@ internal class NeroAudioResolveFailure(cause:Throwable):java.io.IOException("Fal
 
 // Same-process, in-memory diagnostic only. Controller IPC can lose nested causes.
 internal object NeroAudioReport {
-    private data class Failure(val id:String,val code:Int,val message:String)
-    @Volatile private var failure:Failure?=null
-    fun clear(){failure=null}
-    fun record(id:String,code:Int,http:Int?,chain:List<Throwable>){
-        failure=Failure(id,code,neroAudioReason(code,http,
+    data class Failure(val id:String,val index:Int,val code:Int,val message:String)
+    private val state=kotlinx.coroutines.flow.MutableStateFlow<Failure?>(null)
+    val current:kotlinx.coroutines.flow.StateFlow<Failure?> = state
+    fun clear(){state.value=null}
+    fun record(id:String,code:Int,http:Int?,chain:List<Throwable>,index:Int=-1){
+        state.value=Failure(id,index,code,neroAudioReason(code,http,
             chain.any{it is SocketTimeoutException || it is UnknownHostException || it is java.net.ConnectException},
             chain.any{it is NeroAudioResolveFailure})+neroSourceDetail(chain))
     }
-    fun message(id:String,code:Int)=failure?.takeIf{it.id==id&&it.code==code}?.message
+    // Do not lose the cause when a failed item first enters the current
+    // timeline in the same event batch as an error.
+    fun retain(id:String?,index:Int,code:Int?,idle:Boolean){
+        val report=state.value?:return
+        if(id!=report.id||index!=report.index||
+            (code!=null&&code!=report.code)||(code==null&&!idle))clear()
+    }
+    fun message(id:String,code:Int)=state.value?.takeIf{it.id==id&&it.code==code}?.message
 }

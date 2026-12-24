@@ -30,14 +30,15 @@ internal fun toggleNeroPlayback(player:Player){
         NeroPlaybackAction.RESUME->player.play()
     }
 }
-internal fun neroPlaybackErrorMessage(code:Int):String=(when(code){
+internal fun neroPlaybackErrorText(code:Int):String=when(code){
     PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
     PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT->"Conexão indisponível ou instável. Confira sua internet e toque em Play para tentar novamente."
     PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS->"A fonte da faixa não respondeu como esperado. Toque em Play para tentar novamente."
     PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND->"Arquivo indisponível. Confira se a faixa ainda está no aparelho ou na fonte musical."
     PlaybackException.ERROR_CODE_IO_NO_PERMISSION->"Sem permissão para acessar esta faixa. Confira as permissões de áudio do aplicativo."
     else->"Falha na reprodução. Toque em Play para tentar novamente."
-})+" · Media3 "+code
+}
+internal fun neroPlaybackErrorMessage(code:Int):String=neroPlaybackErrorText(code)+" · Media3 "+code
 
 // A retry is explicit, preserves the timeline and position and never starts a
 // different item after the original error has already cleared.

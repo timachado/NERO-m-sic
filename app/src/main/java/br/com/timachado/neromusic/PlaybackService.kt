@@ -157,7 +157,6 @@ class PlaybackService : MediaLibraryService() {
         }
         replaySampler=NeroReplaySampler(applicationContext,player,timerScope)
         NeroVideoDiagnostics.clear()
-        val videoRetry=NeroVideoRetryBudget()
         NeroAudioReport.clear()
         val audioRetry=NeroAudioRetryBudget()
         var recovery:Job?=null
@@ -168,16 +167,13 @@ class PlaybackService : MediaLibraryService() {
             return if(!item.isNeroVideo()&&uri.scheme=="nero-music"&&uri.host=="track"&&
                 item.mediaId.startsWith("youtube:"))NeroAudioSelection(item.mediaId,player.currentMediaItemIndex) else null
         }
-        fun currentVideoSelection():NeroVideoSelection?{
-            val item=player.currentMediaItem?:return null
-            return if(item.isNeroVideo())NeroVideoSelection(item.mediaId,item.videoQuality(),player.currentMediaItemIndex) else null
-        }
         player.addListener(object:Player.Listener{
             override fun onEvents(p:Player,events:Player.Events){
-                videoRetry.select(currentVideoSelection())
                 val currentAudio=currentAudioSelection()
                 audioRetry.select(currentAudio)
-                if(currentAudio==null||p.playbackState==Player.STATE_READY||events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION))NeroAudioReport.clear()
+                val audioItem=p.currentMediaItem?.takeIf{!it.isNeroVideo()}
+                NeroAudioReport.retain(audioItem?.mediaId,p.currentMediaItemIndex,p.playerError?.errorCode,
+                    p.playbackState==Player.STATE_IDLE)
                 if(currentAudio==null||!p.playWhenReady||p.playerError==null){
                     recovery?.cancel()
                     recovery=null
@@ -213,9 +209,9 @@ class PlaybackService : MediaLibraryService() {
                 val chain=generateSequence<Throwable>(error){it.cause}.take(12).toList()
                 val missingCombined=chain.any{it is NeroCompatibleVideoUnavailable}
                 val http=neroVideoHttpStatus(chain)
-                val selection=currentVideoSelection()
                 if(!BuildConfig.NERO_TV_EXPERIMENT&&item!=null&&item.isNeroVideo()&&uri!=null&&
                     uri.scheme=="nero-music"&&uri.host=="video"&&
+                    http !in setOf(401,403,404,410,429)&&!neroAudioTerminalSource(chain)&&
                     neroNativeSplitFallbackAllowed(missingCombined,uri.getQueryParameter("split")=="1",player.playWhenReady)&&
                     !TogetherFollowerPlayback.owns(player)){
                     val index=player.currentMediaItemIndex
@@ -235,27 +231,15 @@ class PlaybackService : MediaLibraryService() {
                         player.prepare()
                         player.playWhenReady=true
                     }
-                }else if(!BuildConfig.NERO_TV_EXPERIMENT&&item!=null&&uri?.scheme=="nero-music"&&uri.host=="video"&&
-                    selection!=null&&!TogetherFollowerPlayback.owns(player)&&
-                    videoRetry.tryUse(selection,http,player.playWhenReady)){
-                    // One normal retry, same selected item, position, permissions and source path.
-                    // Never switch source/identity or retry a continuing denial automatically.
-                    timerScope.launch{
-                        clearVideoCache.join()
-                        delay(250L)
-                        if(currentVideoSelection()!=selection||player.currentMediaItem!=item||
-                            player.playerError!==error||player.playbackState!=Player.STATE_IDLE||
-                            !player.playWhenReady||TogetherFollowerPlayback.owns(player))return@launch
-                        NeroVideoDiagnostics.clear()
-                        player.prepare()
-                    }
                 }
+                // Access denial is not a transient transport failure. Do not
+                // automatically re-prepare a denied video or change its source.
                 // Online audio: retry one ordinary prepare of the same item after a
                 // recoverable load error, including automatic queue transitions.
                 // No source substitution, skipped track, altered permissions or play() call.
                 val audioSelection=currentAudioSelection()
                 recovery?.cancel()
-                if(audioSelection!=null)NeroAudioReport.record(audioSelection.mediaId,error.errorCode,http,chain)
+                if(item!=null&&!item.isNeroVideo())NeroAudioReport.record(item.mediaId,error.errorCode,http,chain,player.currentMediaItemIndex)
                 else NeroAudioReport.clear()
                 if(audioSelection!=null&&item!=null&&!TogetherFollowerPlayback.owns(player)&&
                     NeroSleepTimer.deadline.value?.let{it<=android.os.SystemClock.elapsedRealtime()}!=true&&
@@ -563,6 +547,8 @@ class PlaybackService : MediaLibraryService() {
         favoriteListener?.let{getSharedPreferences("nero_library",0).unregisterOnSharedPreferenceChangeListener(it)};favoriteListener=null
         TogetherFollowerPlayback.detach()
         NeroQueueTrace.clear()
+        NeroAudioReport.clear()
+        NeroVideoDiagnostics.clear()
         replaySampler?.close();replaySampler=null
         timerScope.cancel(); NeroPlaybackAccess.update(null,false); NeroSleepTimer.cancel()
         eq?.close(); eq = null

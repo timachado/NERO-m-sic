@@ -18,8 +18,8 @@ internal enum class NeroVideoFailure(val label:String){
     OTHER("Não foi possível iniciar o vídeo.")
 }
 internal fun neroVideoFailure(code:Int,noFormat:Boolean,http:Int?,network:Boolean):NeroVideoFailure=when{
-    noFormat->NeroVideoFailure.FORMAT
     http!=null||code==PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS->NeroVideoFailure.HTTP
+    noFormat->NeroVideoFailure.FORMAT
     network||code==PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED||code==PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT->NeroVideoFailure.NETWORK
     code in 4001..4006->NeroVideoFailure.DECODER
     code in 2000..2999||code in 3000..3999->NeroVideoFailure.SOURCE
@@ -28,6 +28,13 @@ internal fun neroVideoFailure(code:Int,noFormat:Boolean,http:Int?,network:Boolea
 internal data class NeroVideoDiagnostic(val mediaId:String,val quality:Int,val reason:NeroVideoFailure,val code:Int,val http:Int?){
     // Do not expose media ID, title, artist, URL, exception messages, tokens or stack traces.
     val report:String get()="VIDEO_"+reason.name+" / Media3 "+code+(http?.let{" / HTTP "+it}?:"")
+    val label:String get()=when(http){
+        401->"A fonte exige acesso autorizado ao vídeo."
+        403->"A fonte recusou o acesso ao vídeo."
+        404,410->"Vídeo indisponível na fonte."
+        429->"Limite temporário da fonte. Aguarde antes de tentar novamente."
+        else->reason.label
+    }
 }
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal object NeroVideoDiagnostics{

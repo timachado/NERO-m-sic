@@ -265,14 +265,20 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
     var duration by remember { mutableLongStateOf(0L) }
     var shuffle by remember { mutableStateOf(false) }
     var repeat by remember { mutableIntStateOf(Player.REPEAT_MODE_OFF) }
-    var playbackError by remember { mutableStateOf<String?>(null) }
+    var playbackErrorCode by remember { mutableStateOf<Int?>(null) }
+    var playbackErrorIndex by remember { mutableIntStateOf(-1) }
+    val audioReport by NeroAudioReport.current.collectAsState()
+    val playbackError=playbackErrorCode?.let{code->
+        audioReport?.takeIf{it.id==nowId&&it.index==playbackErrorIndex&&it.code==code&&!videoMode}?.message
+            ?:neroAudioReason(code,null,false,false)
+    }
     val queueTrace by NeroQueueTrace.status.collectAsState()
     var nextAvailable by remember(controller) { mutableStateOf(false) }
     // Metadata is event-driven. Only the visible progress indicator needs polling.
     DisposableEffect(controller,foreground) {
         val p=controller
         if(p==null){
-            miniPlayerDismissed=false;nowId="";nowOpenRef=null;nowOrigin=null;title="";artist="";playing=false;playRequested=false;buffering=false;pos=0L;duration=0L;videoMode=false;playbackError=null
+            miniPlayerDismissed=false;nowId="";nowOpenRef=null;nowOrigin=null;title="";artist="";playing=false;playRequested=false;buffering=false;pos=0L;duration=0L;videoMode=false;playbackErrorCode=null;playbackErrorIndex=-1
             onDispose{}
         }else if(!foreground||!p.isConnected){
             onDispose{}
@@ -297,9 +303,8 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
                 nextAvailable = p.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)&&p.hasNextMediaItem()
                 shuffle = p.shuffleModeEnabled
                 repeat = p.repeatMode
-                playbackError = p.playerError?.let {
-                    NeroAudioReport.message(nextId,it.errorCode) ?: neroAudioReason(it.errorCode,null,false,false)
-                }
+                playbackErrorIndex=p.currentMediaItemIndex
+                playbackErrorCode=p.playerError?.errorCode
             }
             val listener=object:Player.Listener{
                 override fun onEvents(player:Player,events:Player.Events){refresh()}

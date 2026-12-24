@@ -5,6 +5,25 @@ import org.junit.Test
 import androidx.media3.common.PlaybackException
 
 class NeroAudioRecoveryTest {
+    @Test fun unknownHttpCodeIsNotDuplicatedOrInvented(){
+        val message=neroAudioReason(PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,null,false,false)
+        assertEquals(1,"Media3 2004".toRegex().findAll(message).count())
+        assertFalse(message.contains("HTTP 403"))
+    }
+    @Test fun sameFailedSelectionRetainsActualHttpEvidenceUntilRecovery(){
+        NeroAudioReport.clear()
+        try{
+            NeroAudioReport.record("same",2004,403,listOf(Exception("private")),index=2)
+            NeroAudioReport.retain("same",2,2004,true)
+            assertTrue(requireNotNull(NeroAudioReport.message("same",2004)).contains("HTTP 403"))
+            assertEquals(1,"Media3 2004".toRegex().findAll(requireNotNull(NeroAudioReport.message("same",2004))).count())
+            NeroAudioReport.retain("same",3,2004,true)
+            assertNull(NeroAudioReport.current.value)
+            NeroAudioReport.record("same",2004,403,emptyList(),index=2)
+            NeroAudioReport.retain("same",2,null,false)
+            assertNull(NeroAudioReport.current.value)
+        }finally{NeroAudioReport.clear()}
+    }
     @Test fun recoveryRequiresSameSelectionAndIntent(){
         assertTrue(neroCanRecoverAudio(true,true,true,true,false,false))
         assertFalse(neroCanRecoverAudio(false,true,true,true,false,false))
