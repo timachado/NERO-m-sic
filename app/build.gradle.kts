@@ -53,10 +53,10 @@ configurations.configureEach {
     exclude(group = "com.google.firebase", module = "protolite-well-known-types")
 }
 dependencies {
-    implementation("com.google.android.gms:play-services-cast-framework:23.0.0")
+    implementation("com.google.android.gms:play-services-cast-framework:22.3.1")
     implementation("androidx.appcompat:appcompat:1.7.1")
     implementation("com.github.teamnewpipe:newpipeextractor:0.27.2")
-    implementation("com.squareup.okhttp3:okhttp:5.5.1")
+    implementation("com.squareup.okhttp3:okhttp:5.3.2")
     testImplementation("junit:junit:4.13.2")
     implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
     implementation("com.google.firebase:firebase-auth")
