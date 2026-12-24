@@ -3,6 +3,49 @@ import androidx.media3.common.Player
 import org.junit.Assert.*
 import org.junit.Test
 class NeroPlaybackControlsTest{
+    private fun handoff(automatic:Boolean=true,endPause:Boolean=false,requested:Boolean=true,
+        state:Int=Player.STATE_READY,next:Boolean=false,error:Boolean=false,suppressed:Boolean=false,
+        video:Boolean=false,follower:Boolean=false,expired:Boolean=false)=neroHandoffAction(
+            automatic,endPause,requested,state,next,error,suppressed,video,follower,expired)
+
+    @Test fun automaticHandoffKeepsPlaybackButDoesNotOverridePauses(){
+        assertEquals(NeroHandoffAction.NONE,handoff())
+        assertEquals(NeroHandoffAction.START_CURRENT,handoff(endPause=true,requested=false))
+        assertEquals(NeroHandoffAction.START_CURRENT,handoff(state=Player.STATE_IDLE))
+        assertEquals(NeroHandoffAction.ADVANCE_QUEUE,handoff(state=Player.STATE_ENDED,next=true))
+        assertEquals(NeroHandoffAction.NONE,handoff(state=Player.STATE_ENDED))
+        assertEquals(NeroHandoffAction.NONE,handoff(requested=false))
+        assertEquals(NeroHandoffAction.NONE,handoff(automatic=false))
+        assertEquals(NeroHandoffAction.NONE,handoff(endPause=true,requested=false,error=true))
+        assertEquals(NeroHandoffAction.NONE,handoff(endPause=true,requested=false,suppressed=true))
+        assertEquals(NeroHandoffAction.NONE,handoff(endPause=true,requested=false,video=true))
+        assertEquals(NeroHandoffAction.NONE,handoff(endPause=true,requested=false,follower=true))
+        assertEquals(NeroHandoffAction.NONE,handoff(endPause=true,requested=false,expired=true))
+    }
+    @Test fun endOfItemPauseAndTransitionCanArriveInEitherOrder(){
+        val events=NeroHandoffEvents()
+        events.transition(Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)
+        events.intent(false,Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM)
+        assertEquals(true to true,events.consume())
+        events.intent(false,Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM)
+        events.transition(Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)
+        assertEquals(true to true,events.consume())
+        assertEquals(false to false,events.consume())
+    }
+    @Test fun explicitPauseFocusLossAndReplacementInvalidatePendingHandoff(){
+        val events=NeroHandoffEvents()
+        for(reason in listOf(Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST,
+            Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS,
+            Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY)){
+            events.transition(Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)
+            events.intent(false,Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM)
+            events.intent(false,reason)
+            assertEquals(false to false,events.consume())
+        }
+        events.intent(false,Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM)
+        events.transition(Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED)
+        assertEquals(false to false,events.consume())
+    }
     @Test fun queuedContinuationRespectsPauseAndOwnership(){
         assertTrue(neroContinueQueuedAudio(true,true,false,false,false))
         assertFalse(neroContinueQueuedAudio(false,true,false,false,false))
@@ -10,6 +53,22 @@ class NeroPlaybackControlsTest{
         assertFalse(neroContinueQueuedAudio(true,true,true,false,false))
         assertFalse(neroContinueQueuedAudio(true,true,false,true,false))
         assertFalse(neroContinueQueuedAudio(true,true,false,false,true))
+    }
+    @Test fun queueStepPreservesThePriorPlayIntent(){
+        for(requested in listOf(true,false)){
+            val calls=mutableListOf<String>()
+            val player=java.lang.reflect.Proxy.newProxyInstance(Player::class.java.classLoader,arrayOf(Player::class.java)){_,method,_->
+                when(method.name){
+                    "isCommandAvailable","hasNextMediaItem"->true
+                    "getPlaybackState"->Player.STATE_IDLE
+                    "getPlayWhenReady"->requested
+                    "seekToNextMediaItem","prepare","play"->{calls.add(method.name);null}
+                    else->throw AssertionError("Unexpected player call: "+method.name)
+                }
+            } as Player
+            neroQueueStep(player,true)
+            assertEquals(if(requested)listOf("seekToNextMediaItem","prepare","play")else listOf("seekToNextMediaItem"),calls)
+        }
     }
     @Test fun genericFailureIncludesDiagnosticCode(){
         assertTrue(neroPlaybackErrorMessage(4001).contains("Media3 4001"))

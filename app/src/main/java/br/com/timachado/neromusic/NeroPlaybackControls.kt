@@ -122,8 +122,57 @@ internal fun neroQueueStep(player:Player,forward:Boolean){
     val requested=player.playWhenReady
     if(forward)player.seekToNextMediaItem() else player.seekToPreviousMediaItem()
     // Seeking an idle timeline alone never re-prepares a failed Media3 player.
-    if(idle&&requested&&player.isCommandAvailable(Player.COMMAND_PREPARE))player.prepare()
+    if(requested&&player.isCommandAvailable(Player.COMMAND_PLAY_PAUSE)){
+        if(idle&&player.isCommandAvailable(Player.COMMAND_PREPARE))player.prepare()
+        // The seek can reset playback intent on an idle/ended timeline.
+        // Preserve the intent sampled before the explicit queue action.
+        player.play()
+    }
 }
 
 internal fun neroContinueQueuedAudio(requested:Boolean,hasNext:Boolean,video:Boolean,follower:Boolean,timerExpired:Boolean):Boolean =
     requested && hasNext && !video && !follower && !timerExpired
+
+// Only a native automatic transition or Media3's explicit end-of-item pause
+// can request a repair. Never treat an arbitrary stopped player as autoplay.
+internal enum class NeroHandoffAction { NONE, START_CURRENT, ADVANCE_QUEUE }
+internal fun neroHandoffAction(automatic:Boolean,endPause:Boolean,requested:Boolean,state:Int,
+    hasNext:Boolean,hasError:Boolean,suppressed:Boolean,video:Boolean,follower:Boolean,timerExpired:Boolean):NeroHandoffAction {
+    if((!automatic&&!endPause)||(!requested&&!endPause)||hasError||suppressed||
+        video||follower||timerExpired)return NeroHandoffAction.NONE
+    if(state==Player.STATE_ENDED)
+        return if(hasNext)NeroHandoffAction.ADVANCE_QUEUE else NeroHandoffAction.NONE
+    if(state==Player.STATE_IDLE||!requested)return NeroHandoffAction.START_CURRENT
+    return NeroHandoffAction.NONE
+}
+
+// An explicit or system pause invalidates the one-shot native handoff, even
+// when callbacks for an automatic transition arrived in the same event batch.
+internal class NeroHandoffEvents {
+    private var automatic=false
+    private var endPause=false
+    fun transition(reason:Int){
+        if(reason==Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)automatic=true
+        else cancel()
+    }
+    fun intent(requested:Boolean,reason:Int){
+        if(requested)endPause=false
+        else if(reason==Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM)endPause=true
+        else cancel()
+    }
+    fun cancel(){automatic=false;endPause=false}
+    fun consume():Pair<Boolean,Boolean> = (automatic to endPause).also{cancel()}
+}
+
+// Non-sensitive, in-memory status for the affected queue item, visible in
+// the normal player without requiring ADB or collecting listening history.
+internal object NeroQueueTrace {
+    data class Status(val mediaId:String,val pauseReason:Int?,val state:Int,val suppression:Int){
+        val message:String get()="Transição automática · estado "+state+
+            " · pausa "+(pauseReason?.toString()?:"—")+" · foco "+suppression
+    }
+    private val mutable=kotlinx.coroutines.flow.MutableStateFlow<Status?>(null)
+    val status: kotlinx.coroutines.flow.StateFlow<Status?> = mutable
+    fun clear(){mutable.value=null}
+    fun record(id:String,reason:Int?,state:Int,suppression:Int){mutable.value=Status(id,reason,state,suppression)}
+}

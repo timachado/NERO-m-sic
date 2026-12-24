@@ -310,6 +310,13 @@ class PlaybackService : MediaLibraryService() {
             }
         })
         var autoplayJob:Job?=null
+        var handoffJob:Job?=null
+        val handoffEvents=NeroHandoffEvents()
+        var automaticItem:MediaItem?=null
+        var automaticIndex=-1
+        var lastPauseReason:Int?=null
+        NeroQueueTrace.clear()
+        fun timerExpired()=NeroSleepTimer.deadline.value?.let{it<=android.os.SystemClock.elapsedRealtime()}==true
         // At most one extension per end event. A user pause, replacement or repeat
         // change invalidates the pending extension.
         player.addListener(object:Player.Listener{
@@ -328,8 +335,14 @@ class PlaybackService : MediaLibraryService() {
                             player.currentMediaItemIndex==endedIndex&&neroContinueQueuedAudio(player.playWhenReady,
                                 player.hasNextMediaItem(),player.currentMediaItem?.isNeroVideo()==true,
                                 TogetherFollowerPlayback.owns(player),NeroSleepTimer.deadline.value?.let{it<=android.os.SystemClock.elapsedRealtime()}==true)){
+                            // Release the reference before the seek's synchronous event callbacks.
+                            autoplayJob=null
                             player.seekToNextMediaItem()
-                            if(player.playbackState==Player.STATE_IDLE)player.prepare()
+                            if(player.playerError==null&&player.playbackSuppressionReason==Player.PLAYBACK_SUPPRESSION_REASON_NONE&&
+                                player.currentMediaItem?.isNeroVideo()==false&&!TogetherFollowerPlayback.owns(player)&&!timerExpired()){
+                                if(player.playbackState==Player.STATE_IDLE)player.prepare()
+                                player.play()
+                            }
                         }
                     }
                     return
@@ -361,19 +374,74 @@ class PlaybackService : MediaLibraryService() {
                         val continuation=valid.map{it.queueItem()}.let{items->
                             profile.genreLabel?.let{items.withOrigin(PlaybackOrigin("search",it,""))}?:items
                         }
+                        // Timeline changes notify listeners synchronously. Do not cancel
+                        // the very coroutine that is committing the new queue.
+                        autoplayJob=null
                         player.setMediaItems(listOf(seedItem)+continuation,1,0L)
                         player.prepare()
                         player.play()
                     }catch(e:CancellationException){throw e}catch(_:Exception){/* End normally if no more tracks can be found. */}
                 }
             }
+            override fun onMediaItemTransition(mediaItem:MediaItem?,reason:Int){
+                handoffEvents.transition(reason)
+                if(reason==Player.MEDIA_ITEM_TRANSITION_REASON_AUTO){
+                    automaticItem=mediaItem
+                    automaticIndex=player.currentMediaItemIndex
+                }else{
+                    automaticItem=null
+                    automaticIndex=-1
+                    NeroQueueTrace.clear()
+                    handoffJob?.cancel()
+                }
+                android.util.Log.d("NeroPlayback","transition reason="+reason+" state="+player.playbackState+
+                    " requested="+player.playWhenReady+" suppression="+player.playbackSuppressionReason)
+            }
             override fun onPlayWhenReadyChanged(playWhenReady:Boolean,reason:Int){
-                if(!playWhenReady)autoplayJob?.cancel()
-                if(!playWhenReady&&reason==Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM&&
-                    player.currentMediaItem?.isNeroVideo()==false&&!TogetherFollowerPlayback.owns(player)&&
-                    NeroSleepTimer.deadline.value?.let{it<=android.os.SystemClock.elapsedRealtime()}!=true){
-                    // Only undo Media3's own end-of-item pause, never a user or focus pause.
-                    if(player.hasNextMediaItem()||player.playbackState!=Player.STATE_ENDED)player.play()
+                handoffEvents.intent(playWhenReady,reason)
+                lastPauseReason=if(playWhenReady)null else reason
+                if(!playWhenReady){
+                    autoplayJob?.cancel()
+                    if(reason!=Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM)handoffJob?.cancel()
+                }
+                android.util.Log.d("NeroPlayback","intent="+playWhenReady+" reason="+reason+
+                    " state="+player.playbackState+" suppression="+player.playbackSuppressionReason)
+            }
+            override fun onEvents(p:Player,events:Player.Events){
+                val (automatic,endPause)=handoffEvents.consume()
+                val current=p.currentMediaItem
+                // A visible diagnostic is restricted to an automatic queue
+                // transition that failed to start. Never log titles or URLs.
+                if(current!=null&&current==automaticItem&&p.currentMediaItemIndex==automaticIndex&&
+                    !p.isPlaying&&p.playerError==null&&p.currentPosition<1500L&&
+                    (!p.playWhenReady||p.playbackState==Player.STATE_IDLE)){
+                    NeroQueueTrace.record(current.mediaId, lastPauseReason, p.playbackState, p.playbackSuppressionReason)
+                }else if(p.isPlaying||current!=automaticItem||p.playerError!=null)NeroQueueTrace.clear()
+                if(!automatic&&!endPause)return
+                val item=p.currentMediaItem?:return
+                val index=p.currentMediaItemIndex
+                fun action()=neroHandoffAction(automatic,endPause,p.playWhenReady,p.playbackState,
+                    p.hasNextMediaItem(),p.playerError!=null,p.playbackSuppressionReason!=Player.PLAYBACK_SUPPRESSION_REASON_NONE,
+                    p.currentMediaItem?.isNeroVideo()!=false,TogetherFollowerPlayback.owns(p),timerExpired())
+                if(action()==NeroHandoffAction.NONE)return
+                handoffJob?.cancel()
+                handoffJob=timerScope.launch{
+                    // Wait for Media3 to publish the complete transition rather than
+                    // play() reentrantly while the old state is still being dispatched.
+                    delay(1L)
+                    if(p.currentMediaItem!=item||p.currentMediaItemIndex!=index)return@launch
+                    val next=action()
+                    if(next==NeroHandoffAction.NONE)return@launch
+                    handoffJob=null
+                    autoplayJob?.cancel()
+                    autoplayJob=null
+                    if(next==NeroHandoffAction.ADVANCE_QUEUE)p.seekToNextMediaItem()
+                    if(p.currentMediaItem==null||p.playerError!=null||
+                        p.playbackSuppressionReason!=Player.PLAYBACK_SUPPRESSION_REASON_NONE||
+                        p.currentMediaItem?.isNeroVideo()==true||TogetherFollowerPlayback.owns(p)||timerExpired())return@launch
+                    if(p.playbackState==Player.STATE_IDLE)p.prepare()
+                    p.play()
+                    android.util.Log.d("NeroPlayback","queued handoff="+next+" requested="+p.playWhenReady)
                 }
             }
         })
@@ -494,6 +562,7 @@ class PlaybackService : MediaLibraryService() {
     private fun closePlayback() {
         favoriteListener?.let{getSharedPreferences("nero_library",0).unregisterOnSharedPreferenceChangeListener(it)};favoriteListener=null
         TogetherFollowerPlayback.detach()
+        NeroQueueTrace.clear()
         replaySampler?.close();replaySampler=null
         timerScope.cancel(); NeroPlaybackAccess.update(null,false); NeroSleepTimer.cancel()
         eq?.close(); eq = null
