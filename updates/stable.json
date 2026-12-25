@@ -2,10 +2,10 @@
   "applicationId": "br.com.timachado.neromusic",
   "channel": "stable",
   "published": true,
-  "versionCode": 287,
-  "versionName": "2.0.5",
-  "downloadUrl": "https://github.com/timachado/NERO-m-sic/releases/download/v2.0.5/NERO-Music.apk",
-  "sha256": "fac8fcab76017ccebcc870805f7b86287a60d9305ae9b8602d1a4d586ece7e95",
-  "publishedAt": "2026-12-24T12:15:25Z",
-  "releaseNotes": "Atualização de estabilidade da reprodução.\n\n• Ajustes na continuidade entre faixas existentes na fila e no avanço manual.\n• Preservação da intenção de reprodução e das pausas manuais, do foco de áudio e do temporizador.\n• Diagnóstico detalhado para facilitar a identificação de falhas de reprodução e transição.\n• NERO Vibe, modo Palco, letras, Together e biblioteca preservados.\n• Crossfade, normalização e pré-carregamento permanecem temporariamente suspensos para priorizar estabilidade.\n"
+  "versionCode": 291,
+  "versionName": "2.0.9",
+  "downloadUrl": "https://github.com/timachado/NERO-m-sic/releases/download/v2.0.9/NERO-Music.apk",
+  "sha256": "9c44c22b4e2e14cbe5e711f92acfa2be9620d8c7c7a26816dbfa2044cc56cbe7",
+  "publishedAt": "2026-12-25T00:06:57Z",
+  "releaseNotes": "Atualização de estabilidade da reprodução.\n\n• Correção da continuidade automática entre faixas, validada pelo usuário.\n• Preservação da pausa manual, foco de áudio e temporizador.\n• Melhorias nos diagnósticos de áudio e vídeo.\n"
 }
