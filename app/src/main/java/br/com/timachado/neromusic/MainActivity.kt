@@ -273,6 +273,7 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
             ?:neroAudioReason(code,null,false,false)
     }
     val queueTrace by NeroQueueTrace.status.collectAsState()
+    val interruptionTrace by NeroInterruptionTrace.status.collectAsState()
     var nextAvailable by remember(controller) { mutableStateOf(false) }
     // Metadata is event-driven. Only the visible progress indicator needs polling.
     DisposableEffect(controller,foreground) {
@@ -517,7 +518,8 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
                 }},onOpenAlbum={playerAlbum=it},onExploreArtist={term->playerArtist=term},
                 onRelatedQueue={queue,index->controller?.let{p->if(queue.isNotEmpty()){p.shuffleModeEnabled=false;p.repeatMode=Player.REPEAT_MODE_OFF;p.setMediaItems(queue,index,0L);p.prepare();p.play()}}},
                 favorite=nowId in favorites||onlineFavorites.getOrDefault(emptyList()).any{it.id==nowOpenRef?.id},shuffle=shuffle,repeat=repeat,ready=controller!=null,error=playbackError,nextAvailable=nextAvailable,
-                queueDiagnostic=queueTrace?.takeIf{it.mediaId==nowId&&!playing&&!playRequested&&playbackError==null}?.message,
+                queueDiagnostic=queueTrace?.takeIf{it.mediaId==nowId&&!playing&&!playRequested&&playbackError==null}?.message
+                    ?:interruptionTrace?.takeIf{it.target.mediaId==nowId&&it.target.index==playbackErrorIndex&&playbackError==null}?.message,
                 onClose={fullPlayer=false},onFavorite={if(currentTrack!=null)toggle(nowId) else nowOpenRef?.let{toggleOnline(it)}},
                 savedPlaylists=savedDestinations,canSave=currentTrack!=null||nowOpenRef!=null,onSave={if(currentTrack!=null)addLocal=currentTrack else addOnline=nowOpenRef},
                 onSeek={if(NeroPlaybackAccess.allowed())controller?.seekTo(it)},onPlayPause={controller?.let(::toggleNeroPlayback)},onRetry={controller?.let(::retryNeroPlayback)},

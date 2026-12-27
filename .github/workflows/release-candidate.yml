@@ -80,6 +80,7 @@ on:
       - candidate/nero-player-289
       - candidate/nero-player-290
       - candidate/nero-player-291
+      - candidate/nero-player-292
       - candidate/nero-player-287
       - candidate/nero-player-286
       - candidate/nero-player-285
@@ -156,6 +157,7 @@ jobs:
           assert any('NeroAudioRecoveryTest' in s.get('name','') for s in suites)
           assert any('NeroSafePlaybackTest' in s.get('name','') for s in suites)
           assert any('NeroPlaybackControlsTest' in s.get('name','') for s in suites)
+          assert any('NeroStreamingStabilityTest' in s.get('name','') for s in suites)
           print('Release unit tests:', sum(int(s.get('tests','0')) for s in suites), 'skipped:', sum(int(s.get('skipped','0')) for s in suites))
           PY
       - name: Report lint errors on failed build

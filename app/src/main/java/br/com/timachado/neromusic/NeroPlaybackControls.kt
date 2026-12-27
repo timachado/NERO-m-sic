@@ -102,17 +102,22 @@ internal fun neroAudioLoadRetryable(code:Int,http:Int?,io:Boolean,security:Boole
 internal data class NeroAudioSelection(val mediaId:String,val index:Int)
 internal class NeroAudioRetryBudget{
     private var selection:NeroAudioSelection?=null
-    private var used=false
+    private var used=0
     fun select(next:NeroAudioSelection?){
-        if(selection!=next){selection=next;used=false}
+        if(selection!=next){selection=next;used=0}
     }
-    fun recovered(current:NeroAudioSelection){if(selection==current)used=false}
-    fun tryUse(next:NeroAudioSelection,code:Int,http:Int?,io:Boolean,security:Boolean,playRequested:Boolean):Boolean{
+    fun recovered(current:NeroAudioSelection){if(selection==current)used=0}
+    fun tryUse(next:NeroAudioSelection,code:Int,http:Int?,io:Boolean,security:Boolean,playRequested:Boolean,midTrack:Boolean=false):Boolean{
         select(next)
-        if(used||!playRequested||!neroAudioLoadRetryable(code,http,io,security))return false
-        used=true
+        // Extend the budget only after actual playback and for a documented
+        // transient transport error. Source resolution and other errors stay
+        // on the previous one-attempt budget; denied sources stay at zero.
+        val limit=if(midTrack&&neroTransientTransport(code,http))2 else 1
+        if(used>=limit||!playRequested||!neroAudioLoadRetryable(code,http,io,security))return false
+        used++
         return true
     }
+    fun retryDelayMs():Long=if(used>1)1800L else 650L
 }
 
 internal fun neroQueueStep(player:Player,forward:Boolean){
