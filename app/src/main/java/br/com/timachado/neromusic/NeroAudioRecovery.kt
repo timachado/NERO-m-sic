@@ -73,10 +73,13 @@ internal object NeroAudioReport {
     private val state=kotlinx.coroutines.flow.MutableStateFlow<Failure?>(null)
     val current:kotlinx.coroutines.flow.StateFlow<Failure?> = state
     fun clear(){state.value=null}
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     fun record(id:String,code:Int,http:Int?,chain:List<Throwable>,index:Int=-1){
+        val stuck=chain.filterIsInstance<androidx.media3.common.util.StuckPlayerException>().firstOrNull()?.stuckType
+        val detail=neroEngineFault(code,stuck)?.let{" · "+it}.orEmpty()
         state.value=Failure(id,index,code,neroAudioReason(code,http,
             chain.any{it is SocketTimeoutException || it is UnknownHostException || it is java.net.ConnectException},
-            chain.any{it is NeroAudioResolveFailure})+neroSourceDetail(chain))
+            chain.any{it is NeroAudioResolveFailure})+neroSourceDetail(chain)+detail)
     }
     // Do not lose the cause when a failed item first enters the current
     // timeline in the same event batch as an error.

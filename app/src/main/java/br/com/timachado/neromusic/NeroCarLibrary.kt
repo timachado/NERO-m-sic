@@ -46,6 +46,13 @@ internal class NeroCarLibrary(private val context:Context,private val scope:Coro
             return SessionError.ERROR_PERMISSION_DENIED
         if(!trusted(controller)||!neroPlaybackCommandAllowed(NeroPlaybackAccess.allowed(),playerCommand))
             return SessionError.ERROR_PERMISSION_DENIED
+        if(playerCommand==androidx.media3.common.Player.COMMAND_PLAY_PAUSE&&session.player.playWhenReady){
+            val p=session.player
+            p.currentMediaItem?.takeUnless{it.isNeroVideo()}?.let{
+                NeroPauseOrigin.record(NeroHandoffTarget(it.mediaId,p.currentMediaItemIndex),
+                    android.os.SystemClock.elapsedRealtime(),own(controller))
+            }
+        }
         return androidx.media3.session.SessionResult.RESULT_SUCCESS
     }
     override fun onCustomCommand(session:MediaSession,controller:MediaSession.ControllerInfo,customCommand:androidx.media3.session.SessionCommand,args:android.os.Bundle):ListenableFuture<androidx.media3.session.SessionResult>{

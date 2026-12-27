@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Player
+import androidx.media3.common.util.StuckPlayerException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.analytics.AnalyticsListener
@@ -139,7 +140,8 @@ class PlaybackService : MediaLibraryService() {
             .setPrioritizeTimeOverSizeThresholdsForStreaming(false)
             .build()
         val player = ExoPlayer.Builder(this).setMediaSourceFactory(nativeFactory)
-            .setLoadControl(loadControl).setWakeMode(C.WAKE_MODE_LOCAL).build().apply {
+            .setLoadControl(loadControl).setWakeMode(C.WAKE_MODE_LOCAL)
+            .setStuckBufferingDetectionTimeoutMs(reserve.stuckBufferingMs).build().apply {
             setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
                 .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
             setHandleAudioBecomingNoisy(true)
@@ -152,16 +154,35 @@ class PlaybackService : MediaLibraryService() {
         // recording listening history. Intentional seeks and transitions reset it.
         val continuity=NeroInterruptionMeter()
         NeroInterruptionTrace.clear()
+        NeroPauseOrigin.clear()
         fun continuityTarget(p:Player)=p.currentMediaItem?.takeUnless{it.isNeroVideo()}
             ?.let{NeroHandoffTarget(it.mediaId,p.currentMediaItemIndex)}
         player.addListener(object:Player.Listener{
             override fun onPlayWhenReadyChanged(playWhenReady:Boolean,reason:Int){
-                if(!playWhenReady)NeroInterruptionTrace.update(continuity.pause(
-                    continuityTarget(player),reason,player.currentPosition,player.duration))
+                val target=continuityTarget(player)
+                if(!playWhenReady){
+                    val origin=NeroPauseOrigin.take(target,android.os.SystemClock.elapsedRealtime())
+                    NeroInterruptionTrace.update(continuity.pause(target,reason,player.currentPosition,player.duration,origin))
+                }else NeroPauseOrigin.clear()
+            }
+            override fun onPlaybackSuppressionReasonChanged(reason:Int){
+                NeroInterruptionTrace.update(continuity.suppress(continuityTarget(player),reason,player.currentPosition))
+            }
+            override fun onPositionDiscontinuity(old:Player.PositionInfo,new:Player.PositionInfo,reason:Int){
+                if(reason==Player.DISCONTINUITY_REASON_SEEK){
+                    NeroPauseOrigin.clear()
+                    NeroInterruptionTrace.update(continuity.sample(continuityTarget(player),true,player.isPlaying,
+                        player.playWhenReady,false,player.playbackSuppressionReason!=Player.PLAYBACK_SUPPRESSION_REASON_NONE,player.currentPosition))
+                }
+            }
+            override fun onPlayerError(error:androidx.media3.common.PlaybackException){
+                val chain=generateSequence<Throwable>(error){it.cause}.take(12).toList()
+                val stuck=chain.filterIsInstance<StuckPlayerException>().firstOrNull()?.stuckType
+                val label=neroEngineFault(error.errorCode,stuck)?:"falha Media3 "+error.errorCode
+                NeroInterruptionTrace.update(continuity.failure(continuityTarget(player),label))
             }
             override fun onEvents(p:Player,events:Player.Events){
-                val reset=events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)||
-                    events.contains(Player.EVENT_POSITION_DISCONTINUITY)
+                val reset=events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)
                 NeroInterruptionTrace.update(continuity.sample(continuityTarget(p),reset,
                     p.isPlaying,p.playWhenReady,p.playbackState==Player.STATE_BUFFERING,
                     p.playbackSuppressionReason!=Player.PLAYBACK_SUPPRESSION_REASON_NONE,p.currentPosition))
@@ -197,6 +218,9 @@ class PlaybackService : MediaLibraryService() {
         NeroVideoDiagnostics.clear()
         NeroAudioReport.clear()
         val audioRetry=NeroAudioRetryBudget()
+        val engineRetry=NeroEngineRecoveryBudget()
+        var engineRecovery:Job?=null
+        var enginePlayed:NeroHandoffTarget?=null
         var recovery:Job?=null
         var stablePlayback:Job?=null
         var playedAudio:NeroAudioSelection?=null
@@ -209,6 +233,14 @@ class PlaybackService : MediaLibraryService() {
         player.addListener(object:Player.Listener{
             override fun onEvents(p:Player,events:Player.Events){
                 val currentAudio=currentAudioSelection()
+                val target=continuityTarget(p)
+                engineRetry.select(target)
+                if(enginePlayed!=target)enginePlayed=null
+                if(target!=null&&p.isPlaying)enginePlayed=target
+                if(target==null||!p.playWhenReady||p.playerError==null||
+                    p.playbackSuppressionReason!=Player.PLAYBACK_SUPPRESSION_REASON_NONE){
+                    engineRecovery?.cancel();engineRecovery=null
+                }
                 audioRetry.select(currentAudio)
                 if(currentAudio!=playedAudio)playedAudio=null
                 if(currentAudio!=null&&p.isPlaying)playedAudio=currentAudio
@@ -282,8 +314,40 @@ class PlaybackService : MediaLibraryService() {
                 recovery?.cancel()
                 if(item!=null&&!item.isNeroVideo())NeroAudioReport.record(item.mediaId,error.errorCode,http,chain,player.currentMediaItemIndex)
                 else NeroAudioReport.clear()
+                // Media3 reports a genuine stalled motor or audio-output failure separately
+                // from network errors. Restore only the same already-playing item, at most once.
+                // Recovery never starts playback when a pause/suppression has removed play intent.
+                engineRecovery?.cancel()
+                val engineTarget=continuityTarget(player)
+                val stuckType=chain.filterIsInstance<StuckPlayerException>().firstOrNull()?.stuckType
+                val engineFault=neroEngineFault(error.errorCode,stuckType)
+                val engineBlocked=http!=null||chain.any{it is SecurityException}||
+                    neroAudioTerminalSource(chain)||TogetherFollowerPlayback.owns(player)||
+                    NeroSleepTimer.deadline.value?.let{it<=android.os.SystemClock.elapsedRealtime()}==true
+                val failurePosition=player.currentPosition.coerceAtLeast(0L)
+                if(engineTarget!=null&&item!=null&&engineRetry.claim(engineTarget,
+                    enginePlayed==engineTarget&&failurePosition>=1500L,player.playWhenReady,
+                    player.playbackSuppressionReason!=Player.PLAYBACK_SUPPRESSION_REASON_NONE,
+                    engineBlocked,engineFault)){
+                    engineRecovery=timerScope.launch{
+                        delay(1200L)
+                        fun valid()=continuityTarget(player)==engineTarget&&player.currentMediaItem==item&&
+                            player.playerError===error&&player.playbackState==Player.STATE_IDLE&&player.playWhenReady&&
+                            kotlin.math.abs(player.currentPosition-failurePosition)<500L&&
+                            player.playbackSuppressionReason==Player.PLAYBACK_SUPPRESSION_REASON_NONE&&
+                            !TogetherFollowerPlayback.owns(player)&&
+                            NeroSleepTimer.deadline.value?.let{it<=android.os.SystemClock.elapsedRealtime()}!=true
+                        val limit=android.os.SystemClock.elapsedRealtime()+20000L
+                        // Offline/local audio does not need an internet connection to rebuild its output.
+                        while(audioSelection!=null&&valid()&&!neroNetworkUsable(applicationContext)){
+                            if(android.os.SystemClock.elapsedRealtime()>=limit)return@launch
+                            delay(500L)
+                        }
+                        if(valid())player.prepare()
+                    }
+                }
                 val midTrack=audioSelection!=null&&playedAudio==audioSelection&&player.currentPosition>=1500L
-                if(audioSelection!=null&&item!=null&&!TogetherFollowerPlayback.owns(player)&&
+                if(engineFault==null&&audioSelection!=null&&item!=null&&!TogetherFollowerPlayback.owns(player)&&
                     player.playbackSuppressionReason==Player.PLAYBACK_SUPPRESSION_REASON_NONE&&
                     NeroSleepTimer.deadline.value?.let{it<=android.os.SystemClock.elapsedRealtime()}!=true&&
                     !neroAudioTerminalSource(chain)&&audioRetry.tryUse(audioSelection,error.errorCode,http,
@@ -642,6 +706,7 @@ class PlaybackService : MediaLibraryService() {
         TogetherFollowerPlayback.detach()
         NeroQueueTrace.clear()
         NeroInterruptionTrace.clear()
+        NeroPauseOrigin.clear()
         NeroAudioReport.clear()
         NeroVideoDiagnostics.clear()
         replaySampler?.close();replaySampler=null

@@ -204,6 +204,10 @@ internal fun ImmersivePlayer(
                     }
                 }
             }
+            // Keep the diagnostic in view, including after pressing Play again.
+            if(!videoMode)(error?:queueDiagnostic)?.let{
+                Text(it,color=if(error!=null)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,fontSize=12.sp)
+            }
             if(canVideo)Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
                 listOf(false,true).forEach{video->
                     val selected=videoMode==video
@@ -324,11 +328,8 @@ internal fun ImmersivePlayer(
             OutlinedButton(enabled=title.isNotBlank(),onClick={sharing=true},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Share,null);Spacer(Modifier.width(8.dp));Text("Compartilhar música")}
             if(deadline!=null)Text("Pausar em "+clock(remaining),color=neon,fontSize=12.sp)
             if(canRadio)OutlinedButton(onClick=onRadio,enabled=ready&&!radioBusy){Icon(Icons.Default.Radio,null);Spacer(Modifier.width(8.dp));Text("Rádio desta faixa")}
-            if(!videoMode&&error==null)queueDiagnostic?.let{
-                Text(it,color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=12.sp)
-            }
             error?.let{
-                Text(if(videoMode)"Vídeo indisponível. Tente novamente ou volte à música." else it,color=MaterialTheme.colorScheme.error)
+                if(videoMode)Text("Vídeo indisponível. Tente novamente ou volte à música.",color=MaterialTheme.colorScheme.error)
                 OutlinedButton(enabled=ready,onClick=onRetry,modifier=Modifier.fillMaxWidth()){Text("Tentar novamente")}
                 if(videoMode)OutlinedButton(onClick=onVideoToggle){Text("Voltar para música")}
             }
