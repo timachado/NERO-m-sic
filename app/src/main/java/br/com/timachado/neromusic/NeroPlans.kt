@@ -11,9 +11,9 @@ internal object NeroPlans{
     const val TRIAL_DAYS=7
     const val GRACE_HOURS=48
     const val SITE="https://timachado.ifree.page/"
-    val monthly=NeroOffer("premium_monthly","Mensal",1,990)
-    val quarterly=NeroOffer("premium_quarterly","Trimestral",3,2490)
-    val annual=NeroOffer("premium_annual","Anual",12,8990)
+    val monthly=NeroOffer("premium_monthly","Mensal",1,1290)
+    val quarterly=NeroOffer("premium_quarterly","Trimestral",3,2990)
+    val annual=NeroOffer("premium_annual","Anual",12,9990)
     val offers=listOf(monthly,quarterly,annual)
     // Preview only. Entitlement is granted exclusively by the server.
 }
