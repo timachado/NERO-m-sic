@@ -421,10 +421,15 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
     val showExternalAds=rememberNeroExternalAds(showFreeAds,!playing&&!playRequested&&!buffering)
     val adCadence=remember{NeroFreeAdCadence()}
     var showFreeOffer by remember(accountUid,accountReady){mutableStateOf(false)}
+    val tryInterstitial=rememberNeroInterstitial(showExternalAds&&!showFreeOffer)
     LaunchedEffect(showFreeAds){if(!showFreeAds)showFreeOffer=false}
     fun maybeShowFreeOffer(destination:Int){
-        if(adCadence.navigation(showFreeAds,!showAccount&&tab!=destination,android.os.SystemClock.elapsedRealtime()))
-            showFreeOffer=true
+        if(adCadence.navigation(showFreeAds,!showAccount&&tab!=destination,android.os.SystemClock.elapsedRealtime())){
+            val playbackIdle=controller?.let{p->p.isConnected&&!p.isPlaying&&!p.playWhenReady&&p.playbackState!=Player.STATE_BUFFERING}==true
+            val canUseInterstitial=neroInterstitialAllowed(showExternalAds&&!NeroPlaybackAccess.premium.value,playbackIdle,
+                promoSurface&&!showFreeOffer,destination)
+            if(!canUseInterstitial||!tryInterstitial())showFreeOffer=true
+        }
     }
     val openPremiumOffer:()->Unit={playerAlbum=null;playerArtist=null;fullPlayer=false;showAccount=false;showEq=false;showLyrics=false;showQueue=false;if(tab!=5){premiumReturnTab=tab;tab=5}}
     if(showFreeOffer&&showFreeAds){

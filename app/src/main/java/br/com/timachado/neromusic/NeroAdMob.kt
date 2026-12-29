@@ -11,6 +11,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.google.android.gms.ads.AdError
+import com.google.android.gms.ads.FullScreenContentCallback
+import com.google.android.gms.ads.interstitial.InterstitialAd
+import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
 import com.google.android.gms.ads.AdListener
 import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.AdSize
@@ -109,5 +113,54 @@ internal fun NeroAdMobPrivacyOptions(){
     if(info.privacyOptionsRequirementStatus==ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED){
         TextButton(onClick={UserMessagingPlatform.showPrivacyOptionsForm(activity){}},
             modifier=Modifier.fillMaxWidth()){Text("Preferências de publicidade")}
+    }
+}
+
+internal fun neroInterstitialAllowed(eligible:Boolean, playbackIdle:Boolean, surfaceIdle:Boolean, destination:Int):Boolean =
+    eligible && playbackIdle && surfaceIdle && destination in setOf(0,3)
+
+// Preload only while eligible. A request that finishes after leaving the eligible
+// surface is discarded. Never show in reaction to a playback event.
+@Composable
+internal fun rememberNeroInterstitial(eligible:Boolean): ()->Boolean {
+    val activity=LocalContext.current.neroActivity()
+    val currentEligibility by rememberUpdatedState(eligible)
+    var ad by remember(activity){mutableStateOf<InterstitialAd?>(null)}
+    var loadedAt by remember(activity){mutableLongStateOf(0L)}
+    var showing by remember(activity){mutableStateOf(false)}
+    var generation by remember(activity){mutableIntStateOf(0)}
+    LaunchedEffect(eligible,showing,generation,activity){
+        if(!eligible||showing||activity==null){
+            ad=null
+            return@LaunchedEffect
+        }
+        var active=true
+        try{
+            InterstitialAd.load(activity,BuildConfig.NERO_ADMOB_INTERSTITIAL,AdRequest.Builder().build(),
+                object:InterstitialAdLoadCallback(){
+                    override fun onAdLoaded(result:InterstitialAd){
+                        if(active&&currentEligibility&&!showing&&!activity.isDestroyed){
+                            ad=result
+                            loadedAt=android.os.SystemClock.elapsedRealtime()
+                        }
+                    }
+                    override fun onAdFailedToLoad(error:LoadAdError){if(active)ad=null}
+                })
+            try{ kotlinx.coroutines.delay(55*60_000L) }finally{active=false;ad=null}
+            generation++
+        }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){ad=null}
+    }
+    return tryShow@{
+        val ready=ad
+        if(!currentEligibility||showing||activity==null||activity.isFinishing||activity.isDestroyed||
+            !activity.hasWindowFocus()||ready==null||
+            android.os.SystemClock.elapsedRealtime()-loadedAt>=55*60_000L)return@tryShow false
+        ad=null
+        showing=true
+        ready.fullScreenContentCallback=object:FullScreenContentCallback(){
+            override fun onAdDismissedFullScreenContent(){showing=false;generation++}
+            override fun onAdFailedToShowFullScreenContent(error:AdError){showing=false;generation++}
+        }
+        try{ready.show(activity);true}catch(_:Exception){showing=false;generation++;false}
     }
 }

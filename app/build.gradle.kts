@@ -10,14 +10,19 @@ android {
         applicationId = "br.com.timachado.neromusic"
         minSdk = 26
         targetSdk = 35
-        versionCode = 295
-        versionName = "2.0.13"
-        // Only use Google's public demo IDs in the QA pilot. Production requires a separate reviewed build.
+        versionCode = 296
+        versionName = "2.0.14"
+        // Real AdMob identifiers supplied by the NERO publisher. Live ads remain off in CI.
         val adTest = System.getenv("NERO_ADMOB_TEST") == "true"
-        manifestPlaceholders["neroAdMobAppId"] = "ca-app-pub-3940256099942544~3347511713"
-        buildConfigField("boolean","NERO_ADMOB_ENABLED",adTest.toString())
+        val adLive = System.getenv("NERO_ADMOB_LIVE") == "true"
+        require(!(adTest && adLive)) { "Choose either demo or live ads" }
+        manifestPlaceholders["neroAdMobAppId"] = "ca-app-pub-8629466747275998~2302360430"
+        buildConfigField("boolean","NERO_ADMOB_ENABLED",(adTest || adLive).toString())
         buildConfigField("boolean","NERO_ADMOB_TEST",adTest.toString())
-        buildConfigField("String","NERO_ADMOB_BANNER","\"ca-app-pub-3940256099942544/6300978111\"")
+        val bannerId = if(adLive) "ca-app-pub-8629466747275998/6372633239" else "ca-app-pub-3940256099942544/6300978111"
+        val interstitialId = if(adLive) "ca-app-pub-8629466747275998/3098556452" else "ca-app-pub-3940256099942544/1033173712"
+        buildConfigField("String","NERO_ADMOB_BANNER","\""+bannerId+"\"")
+        buildConfigField("String","NERO_ADMOB_INTERSTITIAL","\""+interstitialId+"\"")
         buildConfigField("boolean", "FULL_FEATURES", "true")
         // TV casting remains on experiment/nero-tv-build-197, not in commercial builds.
         buildConfigField("boolean", "NERO_TV_EXPERIMENT", "false")
