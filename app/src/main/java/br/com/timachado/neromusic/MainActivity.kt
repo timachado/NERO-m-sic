@@ -414,7 +414,21 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
     val savedIndex=rememberNeroSavedIndex()
     val currentLocal=tracks.firstOrNull{it.id.toString()==nowId}
     val savedDestinations=savedIndex.destinations(nowOpenRef,currentLocal?.id)
+    val promoSurface=foreground&&!welcomeShowing&&!showAccount&&!fullPlayer&&!showEq&&!showLyrics&&!showQueue&&
+        playerAlbum==null&&playerArtist==null&&incomingShare==null&&incomingExternal==null&&
+        addLocal==null&&addOnline==null&&tab in setOf(0,1,2,3,4)
+    val showFreeAds=rememberNeroFreeAds(accountUid,accountReady,promoSurface)
+    val adCadence=remember{NeroFreeAdCadence()}
+    var showFreeOffer by remember(accountUid,accountReady){mutableStateOf(false)}
+    LaunchedEffect(showFreeAds){if(!showFreeAds)showFreeOffer=false}
+    fun maybeShowFreeOffer(destination:Int){
+        if(adCadence.navigation(showFreeAds,!showAccount&&tab!=destination,android.os.SystemClock.elapsedRealtime()))
+            showFreeOffer=true
+    }
     val openPremiumOffer:()->Unit={playerAlbum=null;playerArtist=null;fullPlayer=false;showAccount=false;showEq=false;showLyrics=false;showQueue=false;if(tab!=5){premiumReturnTab=tab;tab=5}}
+    if(showFreeOffer&&showFreeAds){
+        NeroFreePromotionDialog(onContinue={showFreeOffer=false},onPremium={showFreeOffer=false;openPremiumOffer()})
+    }
     val miniCanDismiss=nowId.isNotEmpty()&&!playing&&!playRequested&&!buffering&&controller?.let{!TogetherFollowerPlayback.owns(it)}==true
     val dismissMiniPlayer:()->Boolean={
         val p=controller
@@ -428,6 +442,7 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
     CompositionLocalProvider(LocalNeroPremiumOffer provides openPremiumOffer,LocalNeroSavedIndex provides savedIndex,LocalNeroNowPlaying provides NeroNowPlaying(nowId,playing,buffering,playbackError!=null,retry={expected->controller?.let{p->if(p.currentMediaItem?.mediaId==expected)retryNeroPlayback(p)}},open={playerAlbum=null;playerArtist=null;fullPlayer=true})) {
     Scaffold(containerColor = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize().safeDrawingPadding(), bottomBar = {
         if (playerAlbum==null && playerArtist==null && !fullPlayer && !showEq && !showLyrics && !showQueue) Column {
+            if(showFreeAds)NeroFreePromotionBanner(onPremium=openPremiumOffer)
             NeroAnimatedMiniPlayer(mediaId=nowId,visible=nowId.isNotEmpty()&&!miniPlayerDismissed,canDismiss=miniCanDismiss,onDismiss=dismissMiniPlayer,onOpen=openMiniPlayer){
             Row(Modifier.fillMaxWidth().background(SurfaceDark).clickable(onClick=openMiniPlayer).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 val cover=nowOpenRef?.coverUrl
@@ -445,9 +460,9 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
             }
             }
             NavigationBar(containerColor = MaterialTheme.colorScheme.background) {
-                NavigationBarItem(colors = NavigationBarItemDefaults.colors(selectedIconColor = Green, selectedTextColor = Green, indicatorColor = MaterialTheme.colorScheme.primaryContainer, unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant, unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant), selected = !showAccount&&tab == 3, onClick = { showAccount=false;tab = 3 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Início") })
-                NavigationBarItem(colors = NavigationBarItemDefaults.colors(selectedIconColor = Green, selectedTextColor = Green, indicatorColor = MaterialTheme.colorScheme.primaryContainer, unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant, unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant), selected = !showAccount&&tab == 1, onClick = { showAccount=false;if(tab!=1){searchSeed="";searchAutoFocus=true};tab = 1 }, icon = { Icon(Icons.Default.Search, null) }, label = { Text("Buscar") })
-                NavigationBarItem(colors = NavigationBarItemDefaults.colors(selectedIconColor = Green, selectedTextColor = Green, indicatorColor = MaterialTheme.colorScheme.primaryContainer, unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant, unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant), selected = !showAccount&&tab in setOf(0,2,4), onClick = { showAccount=false;tab = 0;libraryPage=8;librarySelection=null }, icon = { Icon(Icons.Default.LibraryMusic, null) }, label = { Text("Biblioteca",maxLines=1,softWrap=false,fontSize=11.sp) })
+                NavigationBarItem(colors = NavigationBarItemDefaults.colors(selectedIconColor = Green, selectedTextColor = Green, indicatorColor = MaterialTheme.colorScheme.primaryContainer, unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant, unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant), selected = !showAccount&&tab == 3, onClick = { maybeShowFreeOffer(3);showAccount=false;tab = 3 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Início") })
+                NavigationBarItem(colors = NavigationBarItemDefaults.colors(selectedIconColor = Green, selectedTextColor = Green, indicatorColor = MaterialTheme.colorScheme.primaryContainer, unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant, unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant), selected = !showAccount&&tab == 1, onClick = { maybeShowFreeOffer(1);showAccount=false;if(tab!=1){searchSeed="";searchAutoFocus=true};tab = 1 }, icon = { Icon(Icons.Default.Search, null) }, label = { Text("Buscar") })
+                NavigationBarItem(colors = NavigationBarItemDefaults.colors(selectedIconColor = Green, selectedTextColor = Green, indicatorColor = MaterialTheme.colorScheme.primaryContainer, unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant, unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant), selected = !showAccount&&tab in setOf(0,2,4), onClick = { maybeShowFreeOffer(0);showAccount=false;tab = 0;libraryPage=8;librarySelection=null }, icon = { Icon(Icons.Default.LibraryMusic, null) }, label = { Text("Biblioteca",maxLines=1,softWrap=false,fontSize=11.sp) })
                 NavigationBarItem(colors = NavigationBarItemDefaults.colors(selectedIconColor=Green,selectedTextColor=Green,indicatorColor=MaterialTheme.colorScheme.primaryContainer,unselectedIconColor=MaterialTheme.colorScheme.secondary,unselectedTextColor=MaterialTheme.colorScheme.secondary),selected=!showAccount&&tab==5,onClick={showAccount=false;if(tab!=5){premiumReturnTab=tab;tab=5}},icon={Icon(Icons.Default.WorkspacePremium,null)},label={Text("Premium\nNERO Music",maxLines=2,softWrap=false,fontSize=9.sp,textAlign=androidx.compose.ui.text.style.TextAlign.Center)})
                 NavigationBarItem(colors = NavigationBarItemDefaults.colors(selectedIconColor=Green,selectedTextColor=Green,indicatorColor=MaterialTheme.colorScheme.primaryContainer,unselectedIconColor=MaterialTheme.colorScheme.onSurfaceVariant,unselectedTextColor=MaterialTheme.colorScheme.onSurfaceVariant),selected=showAccount,onClick={showAccount=true},icon={Icon(Icons.Default.AccountCircle,null)},label={Text("Conta")})
             }
