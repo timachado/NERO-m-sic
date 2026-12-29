@@ -341,6 +341,15 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
     LaunchedEffect(Unit){NeroTrackDurations.initialize(context);offlineManager.reload()}
     LaunchedEffect(nowId,duration){if(duration>0)NeroTrackDurations.record(nowId,duration/1000L)}
     var fullPlayer by rememberSaveable { mutableStateOf(false) }
+    var embeddedVideo by remember { mutableStateOf<YouTubeHit?>(null) }
+    DisposableEffect(controller,embeddedVideo){
+        val p=controller
+        val listener=object:Player.Listener{
+            override fun onPlayWhenReadyChanged(playWhenReady:Boolean,reason:Int){if(playWhenReady)embeddedVideo=null}
+        }
+        if(embeddedVideo!=null)p?.addListener(listener)
+        onDispose{p?.removeListener(listener)}
+    }
     LaunchedEffect(fullPlayer){if(fullPlayer)miniPlayerDismissed=false}
     var showAccount by remember { mutableStateOf(false) }
     var showEq by remember { mutableStateOf(false) }
@@ -348,7 +357,7 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
     var showQueue by remember { mutableStateOf(false) }
     var playerArtist by remember{mutableStateOf<String?>(null)}
     var playerAlbum by remember{mutableStateOf<NativeCollection?>(null)}
-    BackHandler(fullPlayer || showAccount || showEq || showLyrics || showQueue || tab==5) { if(showQueue) showQueue = false else if(showLyrics) showLyrics = false else if(showEq) showEq = false else if(showAccount) showAccount = false else if(fullPlayer) fullPlayer = false else if(tab==5) tab=premiumReturnTab }
+    BackHandler(embeddedVideo!=null || fullPlayer || showAccount || showEq || showLyrics || showQueue || tab==5) { if(embeddedVideo!=null) embeddedVideo=null else if(showQueue) showQueue = false else if(showLyrics) showLyrics = false else if(showEq) showEq = false else if(showAccount) showAccount = false else if(fullPlayer) fullPlayer = false else if(tab==5) tab=premiumReturnTab }
     val filtered = remember(tracks, tab, query, favorites) {
         tracks.filter { t -> (tab != 2 || t.id.toString() in favorites) &&
             (tab != 1 || t.title.contains(query, true) || t.artist.contains(query, true) || t.album.contains(query,true) || t.genre.contains(query,true)) }
@@ -449,7 +458,8 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
     val openMiniPlayer:()->Unit={showAccount=false;fullPlayer=true}
     CompositionLocalProvider(LocalNeroPremiumOffer provides openPremiumOffer,LocalNeroSavedIndex provides savedIndex,LocalNeroNowPlaying provides NeroNowPlaying(nowId,playing,buffering,playbackError!=null,retry={expected->controller?.let{p->if(p.currentMediaItem?.mediaId==expected)retryNeroPlayback(p)}},open={playerAlbum=null;playerArtist=null;fullPlayer=true})) {
     Scaffold(containerColor = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize().safeDrawingPadding(), topBar = {
-        if(playingAudioAd)Text(if(videoMode)"Publicidade · NERO Music — vídeo promocional" else "Publicidade · NERO Music — sua música volta automaticamente",
+        if(embeddedVideo!=null) Unit
+        else if(playingAudioAd)Text(if(videoMode)"Publicidade · NERO Music — vídeo promocional" else "Publicidade · NERO Music — sua música volta automaticamente",
             modifier=Modifier.fillMaxWidth().background(SurfaceDark).padding(12.dp),color=Green,fontWeight=FontWeight.Bold,fontSize=13.sp)
         else if(showExternalAds&&!showFreeOffer)NeroAdMobBanner()
     }, bottomBar = {
@@ -480,7 +490,10 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
             }
         }
     }) { padding ->
-        if(playerAlbum!=null){
+        if(embeddedVideo!=null){
+            val hit=embeddedVideo!!
+            key(hit.id){Box(Modifier.padding(padding)){YouTubePlayerScreen(hit,onBack={embeddedVideo=null})}}
+        } else if(playerAlbum!=null){
             val album=playerAlbum!!
             BackHandler{playerAlbum=null}
             key(album.url){NativeAlbumScreen(album,controller!=null,onBack={playerAlbum=null},onQueue={queue,index->controller?.let{p->if(queue.isNotEmpty()){p.shuffleModeEnabled=false;p.repeatMode=Player.REPEAT_MODE_OFF;p.setMediaItems(queue,index,0L);p.prepare();p.play()}};playerAlbum=null;fullPlayer=true})}
@@ -528,10 +541,14 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
                 }},
                 onVideoToggle={controller?.let{p->
                     val item=p.currentMediaItem
-                    if(item!=null){
+                    val hit=nowOpenRef?.let(::musicHitFromRef)
+                    if(item!=null&&item.isNeroVideo()){
                         p.sendCustomCommand(NeroMediaActions.switchVideo,Bundle().apply{
-                            putString("mediaId",item.mediaId);putBoolean("video",!item.isNeroVideo());putInt("quality",0)
+                            putString("mediaId",item.mediaId);putBoolean("video",false);putInt("quality",0)
                         })
+                    }else if(item!=null&&hit!=null&&!p.isPlayingAd){
+                        p.pause()
+                        embeddedVideo=YouTubeHit(hit.id,title,artist)
                     }
                 }},
                 onOriginClick={origin->when(origin.kind){
