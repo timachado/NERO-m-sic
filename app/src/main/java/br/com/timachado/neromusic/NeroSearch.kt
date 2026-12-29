@@ -210,7 +210,9 @@ internal fun NeroSearch(tracks:List<Track>,canPlay:Boolean,onPlay:(Track)->Unit,
         }
         if(busy||openBusy||nativeBusy||resolving!=null)LinearProgressIndicator(Modifier.fillMaxWidth())
         message?.let{Text(it,color=MaterialTheme.colorScheme.secondary,fontSize=12.sp)}
-        val feedAd=rememberNeroFeedAd(LocalNeroNativeFeedAds.current&&!editing&&tab!=SearchTab.LOCAL)
+        val feed=rememberNeroFeedAd(LocalNeroNativeFeedAds.current&&!editing&&tab!=SearchTab.LOCAL)
+        val feedAd=feed.ad
+        val directAd=rememberNeroDirectCampaign(neroDirectFallbackAllowed(LocalNeroDirectFeedAds.current&&!editing&&tab!=SearchTab.LOCAL,feed.pending,feedAd!=null))
         LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(9.dp),contentPadding=PaddingValues(bottom=14.dp)){
             if(term.isBlank()&&tab!=SearchTab.LOCAL){
                 if(tab!=SearchTab.ALL)item{
@@ -362,6 +364,7 @@ internal fun NeroSearch(tracks:List<Track>,canPlay:Boolean,onPlay:(Track)->Unit,
                 if(term.length<3&&tab!=SearchTab.LOCAL)item{Text("Digite pelo menos três caracteres para consultar o catálogo online.",fontSize=12.sp,color=Color.LightGray)}
             }
             if(feedAd!=null) item(key="nero_native_search_ad"){NeroNativeFeedCard(feedAd)}
+            else if(directAd!=null) item(key="nero_direct_search_ad"){NeroDirectCampaignCard(directAd)}
             if(currentId.isNotBlank()&&currentTitle.isNotBlank()&&tab in setOf(SearchTab.ALL,SearchTab.SONG)){
                 item(key="current_playback_card"){
                     Text("Tocando agora",fontSize=19.sp,fontWeight=FontWeight.Bold)
