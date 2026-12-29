@@ -33,7 +33,8 @@ android {
         buildConfigField("boolean","NERO_ADMOB_TEST",adTest.toString())
         val bannerId = if(adLive) "ca-app-pub-8629466747275998/6372633239" else "ca-app-pub-3940256099942544/6300978111"
         val interstitialId = if(adLive) "ca-app-pub-8629466747275998/3098556452" else "ca-app-pub-3940256099942544/1033173712"
-        val liveNativeId = System.getenv("NERO_ADMOB_NATIVE_UNIT").orEmpty().trim()
+        // Publisher native unit confirmed in the AdMob console; demo builds still use Google sample IDs.
+        val liveNativeId = System.getenv("NERO_ADMOB_NATIVE_UNIT")?.trim()?.takeIf { it.isNotBlank() } ?: "ca-app-pub-8629466747275998/3448669572"
         require(liveNativeId.isEmpty() || Regex("ca-app-pub-8629466747275998/[0-9]{10}").matches(liveNativeId)) { "Invalid publisher native ad unit" }
         require(!adLive || liveNativeId.isNotBlank()) { "Configure the publisher native ad unit before live QA or commercialization" }
         val nativeId = if(adTest) "ca-app-pub-3940256099942544/2247696110" else if(adLive) liveNativeId else ""
