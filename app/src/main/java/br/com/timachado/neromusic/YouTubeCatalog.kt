@@ -66,6 +66,91 @@ internal object YouTubeCatalog{
         }
     }
 }
+// The visible official IFrame player controls playback and its own advertising.
+// No native bridge, stream extraction, hidden playback, or navigation fallback.
+internal fun neroEmbeddedVideoHtml(id:String):String?{
+    if(!videoId.matches(id))return null
+    return """
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>
+html,body{margin:0;background:#000;color:#eee;font:13px sans-serif}
+#player{display:block;width:100%;height:calc(100vh - 32px);min-height:200px;border:0}
+#status{padding:5px 8px;min-height:20px}
+</style></head><body>
+<div id="player"></div><div id="status" role="status">Carregando vídeo…</div>
+<script>
+var statusNode=document.getElementById('status');
+var startRequested=false, observer=null, visible=false;
+function tryStart(player){
+ if(startRequested||!visible||document.visibilityState!=='visible')return;
+ startRequested=true;if(observer)observer.disconnect();
+ statusNode.textContent='Iniciando vídeo…';player.playVideo();
+}
+function startWhenVisible(player){
+ if('IntersectionObserver' in window){
+  observer=new IntersectionObserver(function(entries){
+   visible=entries.some(function(e){return e.isIntersecting&&e.intersectionRatio>0.5;});
+   tryStart(player);
+  },{threshold:[0,0.5,0.51,1]});
+  observer.observe(player.getIframe());
+  document.addEventListener('visibilitychange',function(){tryStart(player);});
+ }else{
+  visible=true;tryStart(player);
+ }
+}
+function onYouTubeIframeAPIReady(){
+ new YT.Player('player',{videoId:'$id',playerVars:{autoplay:0,controls:1,playsinline:1,origin:location.origin},
+ events:{onReady:function(e){startWhenVisible(e.target);},
+ onAutoplayBlocked:function(){statusNode.textContent='Toque em reproduzir no vídeo.';},
+ onError:function(){statusNode.textContent='Vídeo indisponível. Tente novamente ou volte à música.';},
+ onStateChange:function(e){if(e.data===1||e.data===2)statusNode.textContent='';else if(e.data===0)statusNode.textContent='Vídeo finalizado.';}}});
+}
+</script><script src="https://www.youtube.com/iframe_api" onerror="statusNode.textContent='Não foi possível carregar o vídeo.'"></script>
+</body></html>
+""".trimIndent()
+}
+
+@android.annotation.SuppressLint("SetJavaScriptEnabled")
+@Composable
+internal fun NeroEmbeddedVideoSurface(hit:YouTubeHit,modifier:Modifier=Modifier){
+    val html=remember(hit.id){neroEmbeddedVideoHtml(hit.id)}
+    var failed by remember(hit.id){mutableStateOf(false)}
+    var attempt by remember(hit.id){mutableIntStateOf(0)}
+    Column(modifier,verticalArrangement=Arrangement.spacedBy(6.dp)){
+        if(html==null||failed){
+            Text("Não foi possível carregar o vídeo.",color=MaterialTheme.colorScheme.error)
+        }else key(hit.id,attempt){
+            AndroidView(factory={ctx->
+                WebView(ctx).apply{
+                    setBackgroundColor(android.graphics.Color.BLACK)
+                    settings.javaScriptEnabled=true
+                    settings.domStorageEnabled=true
+                    settings.allowFileAccess=false
+                    settings.allowContentAccess=false
+                    settings.mixedContentMode=WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                    settings.mediaPlaybackRequiresUserGesture=false
+                    settings.setSupportMultipleWindows(false)
+                    webViewClient=object:WebViewClient(){
+                        override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean=request.isForMainFrame
+                        override fun onReceivedError(view:WebView,request:WebResourceRequest,error:android.webkit.WebResourceError){
+                            if(request.isForMainFrame)failed=true
+                        }
+                        override fun onRenderProcessGone(view:WebView,detail:android.webkit.RenderProcessGoneDetail):Boolean{
+                            failed=true
+                            return true
+                        }
+                    }
+                    loadDataWithBaseURL("https://br.com.timachado.neromusic/",html,"text/html","UTF-8",null)
+                }
+            },modifier=Modifier.fillMaxWidth().height(280.dp),onReset=null,onRelease={view->view.stopLoading();view.onPause();view.removeAllViews();view.destroy()})
+        }
+        if(html!=null)TextButton(onClick={failed=false;attempt++},modifier=Modifier.align(Alignment.End)){Text("Recarregar vídeo")}
+    }
+}
+
 @Composable
 internal fun YouTubePlayerScreen(hit:YouTubeHit,onBack:()->Unit){
     val context=LocalContext.current
