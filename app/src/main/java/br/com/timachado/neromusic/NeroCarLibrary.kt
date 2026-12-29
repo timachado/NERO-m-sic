@@ -8,6 +8,7 @@ import android.os.Build
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService.LibraryParams
@@ -31,6 +32,8 @@ internal class NeroCarLibrary(private val context:Context,private val scope:Coro
     private val local="nero-car-local"
     private val offline="nero-car-offline"
     private val favorites="nero-car-favorites"
+    private data class AudioBeforeVideo(val item:MediaItem,val index:Int,val position:Long,val requested:Boolean)
+    private var audioBeforeVideo:AudioBeforeVideo?=null
     private fun own(controller:MediaSession.ControllerInfo)=controller.uid==android.os.Process.myUid()
     private fun trusted(controller:MediaSession.ControllerInfo)=own(controller)||controller.isTrusted
     override fun onConnect(session:MediaSession,controller:MediaSession.ControllerInfo):MediaSession.ConnectionResult{
@@ -68,22 +71,31 @@ internal class NeroCarLibrary(private val context:Context,private val scope:Coro
                 val quality=args.getInt("quality",0)
                 if(!own(controller))SessionError.ERROR_PERMISSION_DENIED
                 else if(item==null||item.mediaId!=args.getString("mediaId")||index !in 0 until p.mediaItemCount||
-                    quality !in listOf(0,360,480,720,1080))SessionError.ERROR_BAD_VALUE
+                    quality !in listOf(0,360,480,720,1080)||p.isPlayingAd||TogetherFollowerPlayback.owns(p)||
+                    !p.isCommandAvailable(Player.COMMAND_CHANGE_MEDIA_ITEMS)||
+                    !p.isCommandAvailable(Player.COMMAND_SEEK_TO_MEDIA_ITEM))SessionError.ERROR_BAD_VALUE
                 else {
-                    val replacement=item.withVideoMode(target,quality)
+                    val wasVideo=item.isNeroVideo()
+                    val saved=audioBeforeVideo?.takeIf{it.index==index&&it.item.mediaId==item.mediaId&&wasVideo}
+                    val replacement=if(!target&&saved!=null)saved.item else item.withVideoMode(target,quality)
                     if(replacement==null||replacement.mediaId!=item.mediaId)SessionError.ERROR_BAD_VALUE
-                    else if(item.isNeroVideo()==target&&(!target||item.videoQuality()==quality))androidx.media3.session.SessionResult.RESULT_SUCCESS
+                    else if(wasVideo==target&&(!target||item.videoQuality()==quality))androidx.media3.session.SessionResult.RESULT_SUCCESS
                     else {
-                        val position=p.currentPosition.coerceAtLeast(0L)
-                        val resume=neroVideoSwitchShouldPlay(item.isNeroVideo(),target,p.playWhenReady)
-                        // Replace the timeline atomically at the current item; never ask Free's controller to seek.
-                        val queue=(0 until p.mediaItemCount).map{if(it==index)replacement else p.getMediaItemAt(it)}
-                        // Release the previous source/loader before switching between
-                        // audio and video, even when the logical media ID is unchanged.
-                        p.stop()
-                        p.setMediaItems(queue,index,position)
-                        p.prepare()
+                        val failed=p.playerError!=null
+                        val position=if(wasVideo&&!target)neroVideoReturnPosition(p.contentPosition,p.contentDuration,saved?.position,failed)
+                            else p.contentPosition.coerceAtLeast(0L)
+                        val resume=if(wasVideo&&!target)neroVideoReturnShouldPlay(p.playWhenReady,failed,saved?.requested==true)
+                            else neroVideoSwitchShouldPlay(wasVideo,target,p.playWhenReady)
+                        if(!wasVideo&&target)audioBeforeVideo=AudioBeforeVideo(item,index,position,p.playWhenReady)
+                        // Preserve the exact audio item and untouched queue entries rather
+                        // than stopping and rebuilding the entire playlist. No permission
+                        // change or retries of a source that has refused access.
+                        p.pause()
+                        p.replaceMediaItem(index,replacement)
+                        p.seekTo(index,position)
+                        if(p.playbackState==Player.STATE_IDLE)p.prepare()
                         p.playWhenReady=resume
+                        if(!target)audioBeforeVideo=null
                         androidx.media3.session.SessionResult.RESULT_SUCCESS
                     }
                 }
