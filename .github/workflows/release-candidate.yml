@@ -175,7 +175,7 @@ jobs:
               configs=list(pathlib.Path('app/build/generated').rglob('BuildConfig.java'))
               candidates=[p.read_text() for p in configs if 'release' in p.parts and 'neromusic' in p.parts]
               assert candidates, 'Release BuildConfig not found'
-              assert any(all(re.search(r'\\b'+key+r'\\s*=\\s*true\\s*;',c) for key in ('NERO_AUDIO_SPOT_PILOT','NERO_ADMOB_ENABLED','NERO_ADMOB_TEST')) for c in candidates), 'Advertising pilot or test mode disabled'
+              assert any(all(re.search(r'\b'+key+r'\s*=\s*(?:true|Boolean\.parseBoolean\("true"\))\s*;',c) for key in ('NERO_AUDIO_SPOT_PILOT','NERO_ADMOB_ENABLED','NERO_ADMOB_TEST')) for c in candidates), 'Advertising pilot or test mode disabled'
               print('NERO audio/video spot and demo AdMob enabled in release candidate.')
           print('Release unit tests:', sum(int(s.get('tests','0')) for s in suites), 'skipped:', sum(int(s.get('skipped','0')) for s in suites))
           PY
