@@ -418,6 +418,7 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
         playerAlbum==null&&playerArtist==null&&incomingShare==null&&incomingExternal==null&&
         addLocal==null&&addOnline==null&&tab in setOf(0,1,2,3,4)
     val showFreeAds=rememberNeroFreeAds(accountUid,accountReady,promoSurface)
+    val showExternalAds=rememberNeroExternalAds(showFreeAds,!playing&&!playRequested&&!buffering)
     val adCadence=remember{NeroFreeAdCadence()}
     var showFreeOffer by remember(accountUid,accountReady){mutableStateOf(false)}
     LaunchedEffect(showFreeAds){if(!showFreeAds)showFreeOffer=false}
@@ -440,7 +441,9 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
     }
     val openMiniPlayer:()->Unit={showAccount=false;fullPlayer=true}
     CompositionLocalProvider(LocalNeroPremiumOffer provides openPremiumOffer,LocalNeroSavedIndex provides savedIndex,LocalNeroNowPlaying provides NeroNowPlaying(nowId,playing,buffering,playbackError!=null,retry={expected->controller?.let{p->if(p.currentMediaItem?.mediaId==expected)retryNeroPlayback(p)}},open={playerAlbum=null;playerArtist=null;fullPlayer=true})) {
-    Scaffold(containerColor = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize().safeDrawingPadding(), bottomBar = {
+    Scaffold(containerColor = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize().safeDrawingPadding(), topBar = {
+        if(showExternalAds&&!showFreeOffer)NeroAdMobBanner()
+    }, bottomBar = {
         if (playerAlbum==null && playerArtist==null && !fullPlayer && !showEq && !showLyrics && !showQueue) Column {
             if(showFreeAds)NeroFreePromotionBanner(onPremium=openPremiumOffer)
             NeroAnimatedMiniPlayer(mediaId=nowId,visible=nowId.isNotEmpty()&&!miniPlayerDismissed,canDismiss=miniCanDismiss,onDismiss=dismissMiniPlayer,onOpen=openMiniPlayer){

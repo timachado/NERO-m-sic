@@ -10,8 +10,14 @@ android {
         applicationId = "br.com.timachado.neromusic"
         minSdk = 26
         targetSdk = 35
-        versionCode = 294
-        versionName = "2.0.12"
+        versionCode = 295
+        versionName = "2.0.13"
+        // Only use Google's public demo IDs in the QA pilot. Production requires a separate reviewed build.
+        val adTest = System.getenv("NERO_ADMOB_TEST") == "true"
+        manifestPlaceholders["neroAdMobAppId"] = "ca-app-pub-3940256099942544~3347511713"
+        buildConfigField("boolean","NERO_ADMOB_ENABLED",adTest.toString())
+        buildConfigField("boolean","NERO_ADMOB_TEST",adTest.toString())
+        buildConfigField("String","NERO_ADMOB_BANNER","\"ca-app-pub-3940256099942544/6300978111\"")
         buildConfigField("boolean", "FULL_FEATURES", "true")
         // TV casting remains on experiment/nero-tv-build-197, not in commercial builds.
         buildConfigField("boolean", "NERO_TV_EXPERIMENT", "false")
@@ -52,6 +58,8 @@ configurations.configureEach {
     exclude(group = "com.google.firebase", module = "protolite-well-known-types")
 }
 dependencies {
+    implementation("com.google.android.gms:play-services-ads:25.6.0")
+    implementation("com.google.android.ump:user-messaging-platform:4.0.0")
     implementation("com.google.android.gms:play-services-cast-framework:22.3.1")
     implementation("androidx.appcompat:appcompat:1.7.1")
     implementation("com.github.teamnewpipe:newpipeextractor:0.27.2")
