@@ -127,11 +127,16 @@ function onYouTubeIframeAPIReady(){
 // IFrame API; no JS-to-native bridge, raw media URL, or alternate provider.
 internal class NeroEmbeddedVideoSession(val hit:YouTubeHit,val startMs:Long){
     private var attached:WebView?=null
-    var positionMs by mutableLongStateOf(startMs.coerceAtLeast(0L));private set
-    var durationMs by mutableLongStateOf(0L);private set
-    var playing by mutableStateOf(false);private set
-    var ready by mutableStateOf(false);private set
-    var failed by mutableStateOf(false);private set
+    var positionMs by mutableLongStateOf(startMs.coerceAtLeast(0L))
+        private set
+    var durationMs by mutableLongStateOf(0L)
+        private set
+    var playing by mutableStateOf(false)
+        private set
+    var ready by mutableStateOf(false)
+        private set
+    var failed by mutableStateOf(false)
+        private set
     fun attach(view:WebView){attached=view;ready=false;failed=false;playing=false}
     fun detach(view:WebView){if(attached===view){attached=null;playing=false;ready=false}}
     fun refresh(){
