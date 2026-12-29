@@ -116,10 +116,26 @@ class PlaybackService : MediaLibraryService() {
                     return super.getRetryDelayMsFor(loadErrorInfo)
                 }
             })
+        val spotGate=NeroAudioSpotGate()
+        var spotPlayer:Player?=null
+        fun spotClock()=android.os.SystemClock.elapsedRealtime()
+        fun spotEligible()=BuildConfig.NERO_AUDIO_SPOT_PILOT&&spotGate.allowed(
+            NeroSupabase.activeUid.value,NeroSupabase.identityReady.value,NeroPlaybackAccess.allowed(),spotClock())&&
+            spotPlayer?.let{!TogetherFollowerPlayback.owns(it)}==true
+        val spotUri=Uri.parse("android.resource://"+packageName+"/"+R.raw.nero_premium_spot)
+        val spotFactory=DefaultMediaSourceFactory(this)
         val nativeFactory=object:MediaSource.Factory by defaultFactory{
             override fun createMediaSource(mediaItem:MediaItem):MediaSource{
                 val uri=mediaItem.localConfiguration?.uri
-                if(uri?.scheme=="nero-music"&&uri.host=="track")return audioFactory.createMediaSource(mediaItem)
+                if(uri?.scheme=="nero-music"&&uri.host=="track"){
+                    val source=audioFactory.createMediaSource(mediaItem)
+                    if(!spotEligible()||nativeOfflineCopy(applicationContext,uri.lastPathSegment.orEmpty())!=null)return source
+                    val loader=NeroLocalSpotLoader(spotUri,mediaItem.mediaId,spotGate,::spotEligible,::spotClock)
+                    loader.setPlayer(spotPlayer)
+                    return androidx.media3.exoplayer.source.ads.AdsMediaSource(source,
+                        androidx.media3.datasource.DataSpec(spotUri),Any(),spotFactory,loader,
+                        androidx.media3.common.AdViewProvider{null})
+                }
                 if(BuildConfig.NERO_TV_EXPERIMENT||uri==null||uri.scheme!="nero-music"||uri.host!="video")
                     return defaultFactory.createMediaSource(mediaItem)
                 if(uri.getQueryParameter("split")!="1")return videoFactory.createMediaSource(mediaItem)
@@ -149,13 +165,23 @@ class PlaybackService : MediaLibraryService() {
             shuffleModeEnabled=true
             repeatMode=Player.REPEAT_MODE_OFF
         }
+        spotPlayer=player
         TogetherFollowerPlayback.attach(player)
+        if(BuildConfig.NERO_AUDIO_SPOT_PILOT)player.addListener(object:Player.Listener{
+            override fun onPositionDiscontinuity(old:Player.PositionInfo,new:Player.PositionInfo,reason:Int){
+                val uri=old.mediaItem?.localConfiguration?.uri
+                if(spotEligible()&&reason==Player.DISCONTINUITY_REASON_AUTO_TRANSITION&&
+                    old.mediaItemIndex!=new.mediaItemIndex&&old.adGroupIndex==C.INDEX_UNSET&&
+                    old.positionMs>=30_000L&&uri?.scheme=="nero-music"&&uri.host=="track")
+                    spotGate.cadence.complete()
+            }
+        })
         // Observe mid-track interruptions without changing playback state or
         // recording listening history. Intentional seeks and transitions reset it.
         val continuity=NeroInterruptionMeter()
         NeroInterruptionTrace.clear()
         NeroPauseOrigin.clear()
-        fun continuityTarget(p:Player)=p.currentMediaItem?.takeUnless{it.isNeroVideo()}
+        fun continuityTarget(p:Player)=p.currentMediaItem?.takeUnless{it.isNeroVideo()||p.isPlayingAd}
             ?.let{NeroHandoffTarget(it.mediaId,p.currentMediaItemIndex)}
         player.addListener(object:Player.Listener{
             override fun onPlayWhenReadyChanged(playWhenReady:Boolean,reason:Int){
@@ -225,6 +251,7 @@ class PlaybackService : MediaLibraryService() {
         var stablePlayback:Job?=null
         var playedAudio:NeroAudioSelection?=null
         fun currentAudioSelection():NeroAudioSelection?{
+            if(player.isPlayingAd)return null
             val item=player.currentMediaItem?:return null
             val uri=item.localConfiguration?.uri?:return null
             return if(!item.isNeroVideo()&&uri.scheme=="nero-music"&&uri.host=="track"&&
@@ -380,7 +407,7 @@ class PlaybackService : MediaLibraryService() {
             override fun onEvents(p: Player, events: Player.Events) {
                 if(events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) lastRecorded = null
                 if(events.contains(Player.EVENT_IS_PLAYING_CHANGED)||events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)||events.contains(Player.EVENT_POSITION_DISCONTINUITY))NeroResumeStore.save(applicationContext,p)
-                if(!p.isPlaying) return
+                if(!p.isPlaying||p.isPlayingAd) return
                 val id = p.currentMediaItem?.mediaId?.takeIf { it.isNotBlank() } ?: return
                 if(lastRecorded == id) return
                 val title = p.mediaMetadata.title?.toString()?.takeIf { it.isNotBlank() } ?: return
@@ -411,7 +438,7 @@ class PlaybackService : MediaLibraryService() {
         NeroQueueTrace.clear()
         fun timerExpired()=NeroSleepTimer.deadline.value?.let{it<=android.os.SystemClock.elapsedRealtime()}==true
         fun handoffClock()=android.os.SystemClock.elapsedRealtime()
-        fun handoffTarget(p:Player):NeroHandoffTarget?=p.currentMediaItem?.let{NeroHandoffTarget(it.mediaId,p.currentMediaItemIndex)}
+        fun handoffTarget(p:Player):NeroHandoffTarget?=p.currentMediaItem?.takeUnless{p.isPlayingAd}?.let{NeroHandoffTarget(it.mediaId,p.currentMediaItemIndex)}
         // At most one extension per end event. A user pause, replacement or repeat
         // change invalidates the pending extension.
         player.addListener(object:Player.Listener{
@@ -530,6 +557,7 @@ class PlaybackService : MediaLibraryService() {
                 }
             }
             override fun onEvents(p:Player,events:Player.Events){
+                if(p.isPlayingAd){handoffEvents.cancel();handoffJob?.cancel();handoffJob=null;return}
                 val current=p.currentMediaItem
                 if(current!=null&&current==automaticItem&&p.currentMediaItemIndex==automaticIndex&&
                     !p.isPlaying&&p.playerError==null&&p.currentPosition<1500L&&
@@ -655,14 +683,23 @@ class PlaybackService : MediaLibraryService() {
         timerScope.launch{
             combine(NeroSupabase.activeUid,NeroSupabase.identityReady){uid,ready->uid to ready}
                 .collectLatest{(uid,ready)->
+                    spotGate.reset(uid)
                     NeroPlaybackAccess.update(null,false)
                     applyPlaybackPolicy()
+                    if(ready&&uid==null)spotGate.verify(null,NeroSubscriptionPhase.FREE,Long.MAX_VALUE-60_000L)
                     if(ready&&uid!=null){
                         while(true){
                             val verified=verifiedPremium(applicationContext,uid)
                             if(!NeroSupabase.identityReady.value||NeroSupabase.activeUid.value!=uid)break
                             NeroPlaybackAccess.update(uid,verified)
                             applyPlaybackPolicy()
+                            if(BuildConfig.NERO_AUDIO_SPOT_PILOT){
+                                val phase=if(verified)NeroSubscriptionPhase.ACTIVE else try{
+                                    readNeroSubscription(applicationContext,uid)?.phase?:NeroSubscriptionPhase.UNKNOWN
+                                }catch(e:CancellationException){throw e}catch(_:Exception){NeroSubscriptionPhase.UNKNOWN}
+                                if(NeroSupabase.identityReady.value&&NeroSupabase.activeUid.value==uid)
+                                    spotGate.verify(uid,phase,spotClock())
+                            }
                             delay(40_000L)
                         }
                     }

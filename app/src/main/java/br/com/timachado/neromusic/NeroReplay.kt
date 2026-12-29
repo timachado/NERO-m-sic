@@ -81,7 +81,7 @@ internal class NeroReplaySampler(private val context:Context,private val player:
     private val prefListener=android.content.SharedPreferences.OnSharedPreferenceChangeListener{_,key->if(key=="enabled"||key==null)reset()}
     private fun reset(){
         since=SystemClock.elapsedRealtime()
-        id=player.currentMediaItem?.mediaId?.takeIf{player.isPlaying&&NeroReplay.enabled(context)}
+        id=player.currentMediaItem?.mediaId?.takeIf{player.isPlaying&&!player.isPlayingAd&&NeroReplay.enabled(context)}
         accountOwner=NeroReplayPremiumStore.recordingOwner(context)
         accountGeneration=NeroReplayPremiumStore.generation
         tasteOwner=NeroTasteListening.recordingOwner(context)
@@ -106,7 +106,7 @@ internal class NeroReplaySampler(private val context:Context,private val player:
                 val now=SystemClock.elapsedRealtime()
                 val current=player.currentMediaItem
                 val previous=id
-                if(previous!=null&&current!=null&&current.mediaId==previous&&player.isPlaying){
+                if(previous!=null&&current!=null&&current.mediaId==previous&&player.isPlaying&&!player.isPlayingAd){
                     val title=player.mediaMetadata.title?.toString().orEmpty().ifBlank{current.mediaMetadata.title?.toString().orEmpty()}
                     val artist=player.mediaMetadata.artist?.toString().orEmpty().ifBlank{current.mediaMetadata.artist?.toString().orEmpty()}
                     NeroReplay.add(context,previous,title,artist,now-since)

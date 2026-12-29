@@ -259,6 +259,7 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
     var title by remember { mutableStateOf("") }
     var artist by remember { mutableStateOf("") }
     var playing by remember { mutableStateOf(false) }
+    var playingAudioAd by remember { mutableStateOf(false) }
     var playRequested by remember { mutableStateOf(false) }
     var buffering by remember { mutableStateOf(false) }
     var pos by remember { mutableLongStateOf(0L) }
@@ -279,7 +280,7 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
     DisposableEffect(controller,foreground) {
         val p=controller
         if(p==null){
-            miniPlayerDismissed=false;nowId="";nowOpenRef=null;nowOrigin=null;title="";artist="";playing=false;playRequested=false;buffering=false;pos=0L;duration=0L;videoMode=false;playbackErrorCode=null;playbackErrorIndex=-1
+            miniPlayerDismissed=false;nowId="";nowOpenRef=null;nowOrigin=null;title="";artist="";playing=false;playingAudioAd=false;playRequested=false;buffering=false;pos=0L;duration=0L;videoMode=false;playbackErrorCode=null;playbackErrorIndex=-1
             onDispose{}
         }else if(!foreground||!p.isConnected){
             onDispose{}
@@ -297,11 +298,12 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
                 title = p.mediaMetadata.title?.toString().orEmpty().ifBlank{currentItem?.mediaMetadata?.title?.toString().orEmpty()}
                 artist = currentItem?.mediaMetadata?.extras?.getString("nero_artist_original")?:p.mediaMetadata.artist?.toString().orEmpty().ifBlank{currentItem?.mediaMetadata?.artist?.toString().orEmpty()}
                 playing = p.isPlaying
+                playingAudioAd=p.isPlayingAd
                 playRequested = neroPlayRequested(p.playWhenReady,p.playbackState)
                 buffering = p.playbackState==Player.STATE_BUFFERING
                 pos = p.currentPosition.coerceAtLeast(0)
                 duration = p.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0L
-                nextAvailable = p.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)&&p.hasNextMediaItem()
+                nextAvailable = !playingAudioAd&&p.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)&&p.hasNextMediaItem()
                 shuffle = p.shuffleModeEnabled
                 repeat = p.repeatMode
                 playbackErrorIndex=p.currentMediaItemIndex
@@ -424,7 +426,7 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
     val tryInterstitial=rememberNeroInterstitial(showExternalAds&&!showFreeOffer)
     LaunchedEffect(showFreeAds){if(!showFreeAds)showFreeOffer=false}
     fun maybeShowFreeOffer(destination:Int){
-        if(adCadence.navigation(showFreeAds,!showAccount&&tab!=destination,android.os.SystemClock.elapsedRealtime())){
+        if(!playing&&!playRequested&&!buffering&&adCadence.navigation(showFreeAds,!showAccount&&tab!=destination,android.os.SystemClock.elapsedRealtime())){
             val playbackIdle=controller?.let{p->p.isConnected&&!p.isPlaying&&!p.playWhenReady&&p.playbackState!=Player.STATE_BUFFERING}==true
             val canUseInterstitial=neroInterstitialAllowed(showExternalAds&&!NeroPlaybackAccess.premium.value,playbackIdle,
                 promoSurface&&!showFreeOffer,destination)
@@ -447,7 +449,9 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
     val openMiniPlayer:()->Unit={showAccount=false;fullPlayer=true}
     CompositionLocalProvider(LocalNeroPremiumOffer provides openPremiumOffer,LocalNeroSavedIndex provides savedIndex,LocalNeroNowPlaying provides NeroNowPlaying(nowId,playing,buffering,playbackError!=null,retry={expected->controller?.let{p->if(p.currentMediaItem?.mediaId==expected)retryNeroPlayback(p)}},open={playerAlbum=null;playerArtist=null;fullPlayer=true})) {
     Scaffold(containerColor = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize().safeDrawingPadding(), topBar = {
-        if(showExternalAds&&!showFreeOffer)NeroAdMobBanner()
+        if(playingAudioAd)Text("Publicidade · NERO Music — sua música volta automaticamente",
+            modifier=Modifier.fillMaxWidth().background(SurfaceDark).padding(12.dp),color=Green,fontWeight=FontWeight.Bold,fontSize=13.sp)
+        else if(showExternalAds&&!showFreeOffer)NeroAdMobBanner()
     }, bottomBar = {
         if (playerAlbum==null && playerArtist==null && !fullPlayer && !showEq && !showLyrics && !showQueue) Column {
             if(showFreeAds)NeroFreePromotionBanner(onPremium=openPremiumOffer)
@@ -457,8 +461,8 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
                 if(cover!=null)NeroArtwork(model=cover,contentDescription="Capa atual",modifier=Modifier.size(48.dp),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
                 else LocalArtwork(tracks.firstOrNull{it.id.toString()==nowId},Modifier.size(48.dp))
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
-                    Text(displayArtistName(artist), color = Color.LightGray, fontSize = 12.sp, maxLines = 1)
+                    Text(if(playingAudioAd)"Publicidade · NERO Music" else title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
+                    Text(if(playingAudioAd)"A seguir: "+title else displayArtistName(artist), color = Color.LightGray, fontSize = 12.sp, maxLines = 1)
                 }
                 if(currentLocal!=null||nowOpenRef!=null)IconButton(onClick={if(currentLocal!=null)addLocal=currentLocal else addOnline=nowOpenRef}){
                     Icon(if(savedDestinations.isNotEmpty())Icons.Default.CheckCircle else Icons.Default.AddCircleOutline,contentDescription=savedPlaylistLabel(savedDestinations)?:"Adicionar à playlist",tint=if(savedDestinations.isNotEmpty())Green else MaterialTheme.colorScheme.onSurfaceVariant)

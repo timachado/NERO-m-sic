@@ -1,0 +1,33 @@
+package br.com.timachado.neromusic
+import org.junit.Assert.*
+import org.junit.Test
+
+class NeroAudioSpotTest {
+    @Test fun cadenceNeedsCompletionsAndCooldown(){
+        val c=NeroAudioSpotCadence()
+        assertFalse(c.claim(0L))
+        c.complete();assertFalse(c.claim(10L))
+        c.complete();assertTrue(c.claim(20L))
+        assertFalse(c.claim(21L))
+        repeat(3){c.complete()}
+        assertFalse(c.claim(479_999L))
+        assertTrue(c.claim(480_020L))
+        c.reset();assertFalse(c.claim(500_000L))
+    }
+    @Test fun gateRespectsAccountPremiumAndUnknown(){
+        val g=NeroAudioSpotGate()
+        g.reset("a")
+        assertFalse(g.allowed("a",true,false,100L))
+        g.verify("a",NeroSubscriptionPhase.FREE,100L)
+        assertTrue(g.allowed("a",true,false,101L))
+        assertFalse(g.allowed("b",true,false,101L))
+        assertFalse(g.allowed("a",false,false,101L))
+        assertFalse(g.allowed("a",true,true,101L))
+        assertFalse(g.allowed("a",true,false,60_101L))
+        g.verify("a",NeroSubscriptionPhase.TRIAL,200L)
+        assertFalse(g.allowed("a",true,false,201L))
+        g.reset("b")
+        g.verify("a",NeroSubscriptionPhase.FREE,200L)
+        assertFalse(g.allowed("b",true,false,201L))
+    }
+}

@@ -10,6 +10,7 @@ internal data class NeroResumeRecord(val id:String,val title:String,val artist:S
 internal object NeroResumeStore{
     private fun prefs(context:Context)=context.getSharedPreferences("nero_resume",Context.MODE_PRIVATE)
     fun save(context:Context,player:Player){
+        if(player.isPlayingAd)return
         val item=player.currentMediaItem?:return
         if(item.isNeroVideo()){prefs(context).edit().remove("last").apply();return}
         val ref=openRefFromItem(item)

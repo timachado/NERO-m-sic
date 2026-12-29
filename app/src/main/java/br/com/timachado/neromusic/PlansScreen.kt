@@ -95,7 +95,7 @@ internal fun PlansScreen(onBack:()->Unit,modifier:Modifier=Modifier,canPlayToget
         Column(Modifier.fillMaxWidth().background(panel,RoundedCornerShape(16.dp)).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
             Text("NERO Free",fontSize=23.sp,fontWeight=FontWeight.Bold)
             Text("Acesso gratuito com publicidade",color=premiumCyan)
-            PlanFeature("Anúncios e ofertas ocasionais do NERO",true)
+            PlanFeature(if(BuildConfig.NERO_AUDIO_SPOT_PILOT)"Publicidade entre faixas e ofertas ocasionais" else "Anúncios e ofertas ocasionais do NERO",true)
             listOf("Player de música e busca","Reprodução aleatória","Login Google","Favoritos e playlists","Sincronização básica da biblioteca","NERO Radar","NERO DJ · degustação","NERO Together · participar por convite").forEach { PlanFeature(it,true) }
             PlanFeature("NERO Identify · até 3 identificações",NeroIdentifyClient.enabled)
             PlanFeature("Smart Mix, Daily Mix e Discovery online",NativeMusicCatalog.enabled)
@@ -134,7 +134,7 @@ internal fun PlansScreen(onBack:()->Unit,modifier:Modifier=Modifier,canPlayToget
                 }
                 Icon(if(premium)Icons.Default.CheckCircle else Icons.Default.WorkspacePremium,null,tint=premiumGreen,modifier=Modifier.size(20.dp))
             }
-            listOf("Tudo do Free","Sem anúncios promocionais do NERO","Reprodução na ordem escolhida","Voltar, repetir e ajustar posição (±10 segundos)","Controle da fila","NERO DJ · mixes personalizados","NERO Studio · temas exclusivos","Personalização avançada do player","NERO Replay 365","NERO Smart Library","Backup e exportação avançada","Smart Mix e Daily Mix avançados").forEach { PlanFeature(it,premium) }
+            listOf("Tudo do Free","Sem anúncios e pausas publicitárias do NERO","Reprodução na ordem escolhida","Voltar, repetir e ajustar posição (±10 segundos)","Controle da fila","NERO DJ · mixes personalizados","NERO Studio · temas exclusivos","Personalização avançada do player","NERO Replay 365","NERO Smart Library","Backup e exportação avançada","Smart Mix e Daily Mix avançados").forEach { PlanFeature(it,premium) }
             PlanFeature("Tempo e tonalidade · velocidade e semitons",premium)
             PlanFeature("NERO Together · criar salas e sincronizar músicas",premium)
             PlanFeature("NERO Identify · até 10 identificações",premium&&NeroIdentifyClient.enabled)
