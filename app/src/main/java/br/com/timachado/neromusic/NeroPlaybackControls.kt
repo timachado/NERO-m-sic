@@ -86,6 +86,16 @@ internal fun retryNeroVideo(player:Player,expectedId:String,quality:Int){
 internal fun neroVideoSwitchShouldPlay(wasVideo:Boolean,targetVideo:Boolean,wasPlaying:Boolean):Boolean =
     wasPlaying||(!wasVideo&&targetVideo)
 
+// A failed video has no reliable playback duration or progress. Returning to
+// audio uses the position and intent saved before entering video mode.
+internal fun neroVideoReturnPosition(videoPosition:Long,videoDuration:Long,previousAudioPosition:Long?,failed:Boolean):Long =
+    if(failed||videoDuration<=0L)(previousAudioPosition?:videoPosition).coerceAtLeast(0L)
+    else videoPosition.coerceIn(0L,videoDuration)
+
+internal fun neroVideoReturnShouldPlay(videoRequested:Boolean,failed:Boolean,previousAudioRequested:Boolean):Boolean =
+    videoRequested||(failed&&previousAudioRequested)
+
+
 
 // Recover the already requested online audio selection once. Permanent access
 // denial, unavailable files and decoder failures are not retried automatically.
