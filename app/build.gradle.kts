@@ -10,8 +10,8 @@ android {
         applicationId = "br.com.timachado.neromusic"
         minSdk = 26
         targetSdk = 35
-        versionCode = 310
-        versionName = "2.0.28"
+        versionCode = 311
+        versionName = "2.0.29"
         // Demo CI remains isolated. Live QA and commercial activation require explicit configuration.
         buildConfigField("boolean","NERO_AUDIO_SPOT_PILOT",(System.getenv("NERO_AUDIO_SPOT_PILOT")=="true").toString())
         val adTest = System.getenv("NERO_ADMOB_TEST") == "true"
