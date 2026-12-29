@@ -97,7 +97,7 @@ private fun neroNativeView(context:Context,ad:NativeAd):NativeAdView {
     fun label(value:String,size:Float,color:Int):TextView=TextView(context).apply{
         text=value;textSize=size;setTextColor(color)
     }
-    val attribution=label(if(BuildConfig.NERO_ADMOB_TEST)"Publicidade de teste" else "Publicidade",12f,Color.rgb(193,231,234)).apply{
+    val attribution=label(if(BuildConfig.NERO_ADMOB_TEST||BuildConfig.NERO_ADMOB_LIVE_QA)"Publicidade de teste" else "Publicidade",12f,Color.rgb(193,231,234)).apply{
         setPadding(0,0,d(42),d(10))
         setTypeface(typeface,Typeface.BOLD)
         minHeight=d(28)
