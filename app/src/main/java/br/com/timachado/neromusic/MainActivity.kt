@@ -426,7 +426,7 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
     val tryInterstitial=rememberNeroInterstitial(showExternalAds&&!showFreeOffer)
     LaunchedEffect(showFreeAds){if(!showFreeAds)showFreeOffer=false}
     fun maybeShowFreeOffer(destination:Int){
-        if(!playing&&!playRequested&&!buffering&&adCadence.navigation(showFreeAds,!showAccount&&tab!=destination,android.os.SystemClock.elapsedRealtime())){
+        if(!playingAudioAd&&adCadence.navigation(showFreeAds,!showAccount&&tab!=destination,android.os.SystemClock.elapsedRealtime())){
             val playbackIdle=controller?.let{p->p.isConnected&&!p.isPlaying&&!p.playWhenReady&&p.playbackState!=Player.STATE_BUFFERING}==true
             val canUseInterstitial=neroInterstitialAllowed(showExternalAds&&!NeroPlaybackAccess.premium.value,playbackIdle,
                 promoSurface&&!showFreeOffer,destination)

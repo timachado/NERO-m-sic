@@ -36,9 +36,9 @@ internal class NeroFreeAdCadence {
 internal fun rememberNeroFreeAds(uid:String?,identityReady:Boolean,safeSurface:Boolean):Boolean {
     val context=LocalContext.current.applicationContext
     val premiumSignal by NeroPlaybackAccess.premium.collectAsState()
-    var phase by remember(uid,identityReady,safeSurface,premiumSignal){mutableStateOf<NeroSubscriptionPhase?>(null)}
-    LaunchedEffect(uid,identityReady,safeSurface,premiumSignal){
-        if(!identityReady||!safeSurface||premiumSignal||uid==null)return@LaunchedEffect
+    var phase by remember(uid,identityReady,premiumSignal){mutableStateOf<NeroSubscriptionPhase?>(null)}
+    LaunchedEffect(uid,identityReady,premiumSignal){
+        if(!identityReady||premiumSignal||uid==null)return@LaunchedEffect
         while(true){
             val result=try{readNeroSubscription(context,uid)}
                 catch(e:CancellationException){throw e}catch(_:Exception){null}

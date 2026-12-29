@@ -75,14 +75,14 @@ internal fun rememberNeroExternalAds(free:Boolean, canPrompt:Boolean):Boolean {
             }catch(_:Exception){initialized=false}
         }
     }
-    return neroExternalAdAllowed(BuildConfig.NERO_ADMOB_ENABLED,free&&canPrompt,consent&&info.canRequestAds(),initialized)
+    return neroExternalAdAllowed(BuildConfig.NERO_ADMOB_ENABLED,free,consent&&info.canRequestAds(),initialized)
 }
 
 @Composable
 internal fun NeroAdMobBanner(){
     val context=LocalContext.current
     BoxWithConstraints(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
-        if(maxWidth>=336.dp){
+        if(maxWidth>=320.dp){
             val ad=remember(context){AdView(context).apply{
                 setAdSize(AdSize.BANNER)
                 adUnitId=BuildConfig.NERO_ADMOB_BANNER

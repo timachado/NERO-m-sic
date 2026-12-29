@@ -129,8 +129,8 @@ class PlaybackService : MediaLibraryService() {
                 val uri=mediaItem.localConfiguration?.uri
                 if(uri?.scheme=="nero-music"&&uri.host=="track"){
                     val source=audioFactory.createMediaSource(mediaItem)
-                    if(!spotEligible()||nativeOfflineCopy(applicationContext,uri.lastPathSegment.orEmpty())!=null)return source
-                    val loader=NeroLocalSpotLoader(spotUri,mediaItem.mediaId,spotGate,::spotEligible,::spotClock)
+                    if(!BuildConfig.NERO_AUDIO_SPOT_PILOT||NeroPlaybackAccess.allowed()||nativeOfflineCopy(applicationContext,uri.lastPathSegment.orEmpty())!=null)return source
+                    val loader=NeroLocalSpotLoader(spotUri,spotGate,::spotEligible,::spotClock)
                     loader.setPlayer(spotPlayer)
                     return androidx.media3.exoplayer.source.ads.AdsMediaSource(source,
                         androidx.media3.datasource.DataSpec(spotUri),Any(),spotFactory,loader,
@@ -176,6 +176,12 @@ class PlaybackService : MediaLibraryService() {
                     spotGate.cadence.complete()
             }
         })
+        if(BuildConfig.NERO_AUDIO_SPOT_PILOT)timerScope.launch{
+            while(true){
+                delay(500L)
+                if(player.playWhenReady)spotGate.tick()
+            }
+        }
         // Observe mid-track interruptions without changing playback state or
         // recording listening history. Intentional seeks and transitions reset it.
         val continuity=NeroInterruptionMeter()

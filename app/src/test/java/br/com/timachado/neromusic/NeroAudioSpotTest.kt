@@ -14,6 +14,18 @@ class NeroAudioSpotTest {
         assertTrue(c.claim(480_020L))
         c.reset();assertFalse(c.claim(500_000L))
     }
+    @Test fun postrollUsesRealCurrentTrackAndDoesNotDoubleClaim(){
+        val c=NeroAudioSpotCadence()
+        assertFalse(c.claimForCurrentTrack(0L))
+        c.complete()
+        assertTrue(c.claimForCurrentTrack(20L))
+        assertFalse(c.claimForCurrentTrack(21L))
+        c.complete();c.complete()
+        assertFalse(c.claimForCurrentTrack(479_999L))
+        assertTrue(c.claimForCurrentTrack(480_020L))
+        c.reset()
+        assertFalse(c.claimForCurrentTrack(500_000L))
+    }
     @Test fun gateRespectsAccountPremiumAndUnknown(){
         val g=NeroAudioSpotGate()
         g.reset("a")
