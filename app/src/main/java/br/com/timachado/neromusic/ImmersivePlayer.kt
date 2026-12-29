@@ -51,7 +51,7 @@ internal fun ImmersivePlayer(
     onClose:()->Unit,onFavorite:()->Unit,onSeek:(Long)->Unit,onPlayPause:()->Unit,onPrevious:()->Unit,onNext:()->Unit,
     onShuffle:()->Unit,onRepeat:()->Unit,onLyrics:()->Unit,onQueue:()->Unit,onEqualizer:()->Unit,onRadio:()->Unit,
     canRadio:Boolean=track!=null,radioBusy:Boolean=false,autoplay:Boolean=false,onToggleAutoplay:()->Unit={},
-    shareRef:OnlineRef?=null,mediaId:String="",origin:PlaybackOrigin?=null,onOriginClick:(PlaybackOrigin)->Unit={},onOpenAlbum:(NativeCollection)->Unit={},onExploreArtist:(String)->Unit={},onRelatedQueue:(List<MediaItem>,Int)->Unit={_,_->},videoPlayer:Player?=null,videoMode:Boolean=false,canVideo:Boolean=false,onVideoToggle:()->Unit={},videoQuality:Int=0,onVideoQuality:(Int)->Unit={},pipSupported:Boolean=false,onPip:()->Unit={},offlineTrack:OpenTrack?=null,offlineState:OfflineState=OfflineState(),onOfflineSave:(OpenTrack)->Unit={},onOfflineOpen:()->Unit={},onNativeSave:(NativeMusicHit)->Unit={},modifier:Modifier=Modifier,onRetry:()->Unit=onPlayPause,nextAvailable:Boolean=ready,savedPlaylists:List<String> = emptyList(),queueDiagnostic:String?=null
+    shareRef:OnlineRef?=null,mediaId:String="",origin:PlaybackOrigin?=null,onOriginClick:(PlaybackOrigin)->Unit={},onOpenAlbum:(NativeCollection)->Unit={},onExploreArtist:(String)->Unit={},onRelatedQueue:(List<MediaItem>,Int)->Unit={_,_->},videoPlayer:Player?=null,videoMode:Boolean=false,canVideo:Boolean=false,onVideoToggle:()->Unit={},embeddedVideo:YouTubeHit?=null,embeddedAudioPaused:Boolean=false,videoQuality:Int=0,onVideoQuality:(Int)->Unit={},pipSupported:Boolean=false,onPip:()->Unit={},offlineTrack:OpenTrack?=null,offlineState:OfflineState=OfflineState(),onOfflineSave:(OpenTrack)->Unit={},onOfflineOpen:()->Unit={},onNativeSave:(NativeMusicHit)->Unit={},modifier:Modifier=Modifier,onRetry:()->Unit=onPlayPause,nextAvailable:Boolean=ready,savedPlaylists:List<String> = emptyList(),queueDiagnostic:String?=null
 ){
     val premiumSignal by NeroPlaybackAccess.premium.collectAsState()
     val fullControls=premiumSignal&&NeroPlaybackAccess.allowed()
@@ -63,7 +63,7 @@ internal fun ImmersivePlayer(
         return
     }
     var stage by rememberSaveable{mutableStateOf(false)}
-    LaunchedEffect(videoMode,error){if(videoMode||error!=null)stage=false}
+    LaunchedEffect(videoMode,embeddedVideo,error){if(videoMode||embeddedVideo!=null||error!=null)stage=false}
     val playerScroll=rememberScrollState()
     val studio=LocalNeroStudioSettings.current
     val appearance=studio.theme
@@ -73,6 +73,52 @@ internal fun ImmersivePlayer(
     val neon=Color(palette.primary)
     val aqua=Color(palette.secondary)
     val panel=Color(palette.panel)
+    if(embeddedVideo!=null){
+        MaterialTheme(colorScheme=palette.scheme()){
+            Column(modifier.fillMaxSize().background(Color(palette.background)).verticalScroll(playerScroll).padding(horizontal=18.dp,vertical=6.dp),
+                horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                    IconButton(onClick=onClose){Icon(Icons.Default.KeyboardArrowDown,"Minimizar player")}
+                    Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
+                        Row(verticalAlignment=Alignment.CenterVertically){
+                            Text("NER",fontSize=22.sp,fontWeight=FontWeight.ExtraBold,color=Color.White)
+                            Icon(Icons.Default.PlayCircle,"O",tint=neon,modifier=Modifier.size(23.dp))
+                            Text(" Music",fontSize=20.sp,color=Color.White)
+                        }
+                        Text("Vídeo musical",fontSize=12.sp,color=aqua,fontWeight=FontWeight.Medium)
+                    }
+                    Spacer(Modifier.width(48.dp))
+                }
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
+                    listOf(false,true).forEach{video->
+                        val shape=RoundedCornerShape(50)
+                        Row(Modifier.height(40.dp).widthIn(min=108.dp).clip(shape)
+                            .background(if(video)Brush.horizontalGradient(listOf(neon,aqua))else Brush.horizontalGradient(listOf(panel,Color(palette.background))))
+                            .border(1.dp,if(video)neon else aqua.copy(alpha=.7f),shape)
+                            .clickable(enabled=!video){onVideoToggle()}.padding(horizontal=12.dp),
+                            horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){
+                            Icon(if(video)Icons.Default.OndemandVideo else Icons.Default.MusicNote,null,tint=if(video)Color.Black else neon,modifier=Modifier.size(20.dp))
+                            Spacer(Modifier.width(6.dp));Text(if(video)"Vídeo" else "Música",color=if(video)Color.Black else Color.White,fontWeight=FontWeight.Bold,fontSize=14.sp)
+                        }
+                    }
+                }
+                if(embeddedAudioPaused){
+                    key(embeddedVideo.id){NeroEmbeddedVideoSurface(embeddedVideo,Modifier.fillMaxWidth())}
+                }else{
+                    Box(Modifier.fillMaxWidth().height(240.dp).background(Color.Black),contentAlignment=Alignment.Center){CircularProgressIndicator(color=neon)}
+                }
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                    Column(Modifier.weight(1f)){
+                        Text(title,fontSize=21.sp,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis)
+                        Text(displayArtistName(artist),color=Color.LightGray,fontSize=14.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    }
+                    FilledTonalIconButton(onClick=onSave,enabled=canSave){Icon(Icons.Default.AddCircleOutline,"Adicionar à playlist",tint=neon)}
+                    FilledTonalIconButton(onClick=onFavorite,enabled=canSave){Icon(if(favorite)Icons.Default.Favorite else Icons.Default.FavoriteBorder,"Favoritos",tint=if(favorite)neon else Color.White)}
+                }
+            }
+        }
+        return
+    }
     val deadline by NeroSleepTimer.deadline.collectAsState()
     var remaining by remember(deadline){mutableLongStateOf((deadline?.minus(SystemClock.elapsedRealtime())?:0L).coerceAtLeast(0))}
     var showTimer by remember{mutableStateOf(false)}
@@ -204,9 +250,9 @@ internal fun ImmersivePlayer(
                     }
                 }
             }
-            // Keep the diagnostic in view, including after pressing Play again.
-            if(!videoMode)(error?:queueDiagnostic)?.let{
-                Text(it,color=if(error!=null)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,fontSize=12.sp)
+            // Internal playback traces remain in diagnostics, never in the customer-facing player.
+            if(!videoMode)error?.let{
+                Text(it,color=MaterialTheme.colorScheme.error,fontSize=12.sp)
             }
             if(canVideo)Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
                 listOf(false,true).forEach{video->
