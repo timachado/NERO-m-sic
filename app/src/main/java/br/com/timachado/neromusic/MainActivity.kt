@@ -422,6 +422,7 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
     val adCadence=remember{NeroFreeAdCadence()}
     var showFreeOffer by remember(accountUid,accountReady){mutableStateOf(false)}
     val nativeFeedAds=neroNativeFeedAllowed(showExternalAds&&!showFreeOffer&&!playingAudioAd,tab,BuildConfig.NERO_ADMOB_NATIVE)
+    val directFeedAds=neroDirectFeedAllowed(showFreeAds&&!showFreeOffer&&!playingAudioAd,tab)
     val tryInterstitial=rememberNeroInterstitial(showExternalAds&&!showFreeOffer)
     LaunchedEffect(showFreeAds){if(!showFreeAds)showFreeOffer=false}
     fun maybeShowFreeOffer(destination:Int){
@@ -446,7 +447,7 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
         }else false
     }
     val openMiniPlayer:()->Unit={showAccount=false;fullPlayer=true}
-    CompositionLocalProvider(LocalNeroNativeFeedAds provides nativeFeedAds,LocalNeroPremiumOffer provides openPremiumOffer,LocalNeroSavedIndex provides savedIndex,LocalNeroNowPlaying provides NeroNowPlaying(nowId,playing,buffering,playbackError!=null,retry={expected->controller?.let{p->if(p.currentMediaItem?.mediaId==expected)retryNeroPlayback(p)}},open={playerAlbum=null;playerArtist=null;fullPlayer=true})) {
+    CompositionLocalProvider(LocalNeroDirectFeedAds provides directFeedAds,LocalNeroNativeFeedAds provides nativeFeedAds,LocalNeroPremiumOffer provides openPremiumOffer,LocalNeroSavedIndex provides savedIndex,LocalNeroNowPlaying provides NeroNowPlaying(nowId,playing,buffering,playbackError!=null,retry={expected->controller?.let{p->if(p.currentMediaItem?.mediaId==expected)retryNeroPlayback(p)}},open={playerAlbum=null;playerArtist=null;fullPlayer=true})) {
     Scaffold(containerColor = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize().safeDrawingPadding(), topBar = {
         if(playingAudioAd)Text(if(videoMode)"Publicidade · NERO Music — vídeo promocional" else "Publicidade · NERO Music — sua música volta automaticamente",
             modifier=Modifier.fillMaxWidth().background(SurfaceDark).padding(12.dp),color=Green,fontWeight=FontWeight.Bold,fontSize=13.sp)
