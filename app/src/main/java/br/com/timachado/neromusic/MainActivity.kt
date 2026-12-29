@@ -273,6 +273,11 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
         audioReport?.takeIf{it.id==nowId&&it.index==playbackErrorIndex&&it.code==code&&!videoMode}?.message
             ?:neroAudioReason(code,null,false,false)
     }
+    val videoFailure by NeroVideoDiagnostics.current.collectAsState()
+    val sourceDenied=playbackErrorCode!=null&&
+        (if(videoMode)videoFailure?.takeIf{it.mediaId==nowId&&it.quality==videoQuality}?.http in setOf(401,403)
+        else audioReport?.takeIf{it.id==nowId&&it.index==playbackErrorIndex}?.message?.let{it.contains("HTTP 401")||it.contains("HTTP 403")}==true)
+    val officialMediaId=nowId.removePrefix("youtube:").takeIf{nowId.startsWith("youtube:")&&Regex("[A-Za-z0-9_-]{11}").matches(it)}
     val queueTrace by NeroQueueTrace.status.collectAsState()
     val interruptionTrace by NeroInterruptionTrace.status.collectAsState()
     var nextAvailable by remember(controller) { mutableStateOf(false) }
@@ -449,8 +454,19 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
     val openMiniPlayer:()->Unit={showAccount=false;fullPlayer=true}
     CompositionLocalProvider(LocalNeroPremiumOffer provides openPremiumOffer,LocalNeroSavedIndex provides savedIndex,LocalNeroNowPlaying provides NeroNowPlaying(nowId,playing,buffering,playbackError!=null,retry={expected->controller?.let{p->if(p.currentMediaItem?.mediaId==expected)retryNeroPlayback(p)}},open={playerAlbum=null;playerArtist=null;fullPlayer=true})) {
     Scaffold(containerColor = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize().safeDrawingPadding(), topBar = {
-        if(playingAudioAd)Text("Publicidade · NERO Music — sua música volta automaticamente",
+        if(playingAudioAd)Text(if(videoMode)"Publicidade · NERO Music — vídeo promocional" else "Publicidade · NERO Music — sua música volta automaticamente",
             modifier=Modifier.fillMaxWidth().background(SurfaceDark).padding(12.dp),color=Green,fontWeight=FontWeight.Bold,fontSize=13.sp)
+        else if(sourceDenied&&fullPlayer&&officialMediaId!=null){
+            Surface(color=MaterialTheme.colorScheme.surfaceVariant,modifier=Modifier.fillMaxWidth()){
+                Column(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp)){
+                    Text("A fonte recusou o acesso. Você pode abrir o conteúdo na fonte oficial.",fontSize=12.sp)
+                    TextButton(onClick={
+                        try{context.startActivity(Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://www.youtube.com/watch?v="+officialMediaId)))}
+                        catch(_:android.content.ActivityNotFoundException){android.widget.Toast.makeText(context,"Não há aplicativo para abrir o link.",android.widget.Toast.LENGTH_SHORT).show()}
+                    }){Text("Abrir na fonte oficial")}
+                }
+            }
+        }
         else if(showExternalAds&&!showFreeOffer)NeroAdMobBanner()
     }, bottomBar = {
         if (playerAlbum==null && playerArtist==null && !fullPlayer && !showEq && !showLyrics && !showQueue) Column {

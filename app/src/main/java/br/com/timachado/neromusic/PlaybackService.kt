@@ -123,7 +123,16 @@ class PlaybackService : MediaLibraryService() {
             NeroSupabase.activeUid.value,NeroSupabase.identityReady.value,NeroPlaybackAccess.allowed(),spotClock())&&
             spotPlayer?.let{!TogetherFollowerPlayback.owns(it)}==true
         val spotUri=Uri.parse("android.resource://"+packageName+"/"+R.raw.nero_premium_spot)
+        val videoSpotUri=Uri.parse("android.resource://"+packageName+"/"+R.raw.nero_premium_video_spot)
         val spotFactory=DefaultMediaSourceFactory(this)
+        fun wrapVideoSpot(source:MediaSource):MediaSource{
+            if(!BuildConfig.NERO_AUDIO_SPOT_PILOT||NeroPlaybackAccess.allowed())return source
+            val loader=NeroLocalSpotLoader(videoSpotUri,spotGate,::spotEligible,::spotClock,video=true)
+            loader.setPlayer(spotPlayer)
+            return androidx.media3.exoplayer.source.ads.AdsMediaSource(source,
+                androidx.media3.datasource.DataSpec(videoSpotUri),Any(),spotFactory,loader,
+                androidx.media3.common.AdViewProvider{null})
+        }
         val nativeFactory=object:MediaSource.Factory by defaultFactory{
             override fun createMediaSource(mediaItem:MediaItem):MediaSource{
                 val uri=mediaItem.localConfiguration?.uri
@@ -138,12 +147,12 @@ class PlaybackService : MediaLibraryService() {
                 }
                 if(BuildConfig.NERO_TV_EXPERIMENT||uri==null||uri.scheme!="nero-music"||uri.host!="video")
                     return defaultFactory.createMediaSource(mediaItem)
-                if(uri.getQueryParameter("split")!="1")return videoFactory.createMediaSource(mediaItem)
+                if(uri.getQueryParameter("split")!="1")return wrapVideoSpot(videoFactory.createMediaSource(mediaItem))
                 val audioUri=uri.buildUpon().authority("video-audio").build()
                 val audioItem=mediaItem.buildUpon().setUri(audioUri).build()
                 val picture=FilteringMediaSource(videoFactory.createMediaSource(mediaItem),C.TRACK_TYPE_VIDEO)
                 val sound=FilteringMediaSource(videoFactory.createMediaSource(audioItem),C.TRACK_TYPE_AUDIO)
-                return MergingMediaSource(true,true,picture,sound)
+                return wrapVideoSpot(MergingMediaSource(true,true,picture,sound))
             }
         }
         // Use Media3\u0027s native renderers, audio sink and playlist transitions for recovery.

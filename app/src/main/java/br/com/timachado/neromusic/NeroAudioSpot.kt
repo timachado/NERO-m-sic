@@ -20,6 +20,9 @@ internal class NeroAudioSpotCadence {
     fun complete(){completed=(completed+1).coerceAtMost(3)}
     fun claim(now:Long):Boolean=reserve(now,0)
     fun claimForCurrentTrack(now:Long):Boolean=reserve(now,1)
+    // Video may be a standalone clip. Its first natural ending can carry an ad;
+    // subsequent video and audio slots share the same eight-minute cooldown.
+    fun claimForCurrentVideo(now:Long):Boolean=reserve(now,3)
     private fun reserve(now:Long,currentCompletion:Int):Boolean{
         val previous=last
         if(completed+currentCompletion<(if(previous==null)2 else 3))return false
@@ -59,7 +62,8 @@ internal class NeroLocalSpotLoader(
     private val uri:Uri,
     private val gate:NeroAudioSpotGate,
     private val eligible:()->Boolean,
-    private val clock:()->Long
+    private val clock:()->Long,
+    private val video:Boolean=false
 ):AdsLoader {
     private var player:Player?=null
     private var listener:AdsLoader.EventListener?=null
@@ -107,8 +111,9 @@ internal class NeroLocalSpotLoader(
         // do not consume the counter.
         undecided=false
         pending=eligible()&&p.contentPosition>=15_000L&&p.playerError==null&&
-            p.playbackSuppressionReason==Player.PLAYBACK_SUPPRESSION_REASON_NONE&&gate.cadence.claimForCurrentTrack(clock())
-        if(pending)state?.let{publish(it.withAvailableAdUri(0,0,uri).withAdDurationsUs(arrayOf(longArrayOf(12_434_000L))))}
+            p.playbackSuppressionReason==Player.PLAYBACK_SUPPRESSION_REASON_NONE&&
+            (if(video)gate.cadence.claimForCurrentVideo(clock()) else gate.cadence.claimForCurrentTrack(clock()))
+        if(pending)state?.let{publish(it.withAvailableAdUri(0,0,uri).withAdDurationsUs(arrayOf(longArrayOf(if(video)12_467_000L else 12_434_000L))))}
         else state?.let{publish(it.withSkippedAdGroup(0))}
     }
     private val checkGate:()->Unit={evaluate()}

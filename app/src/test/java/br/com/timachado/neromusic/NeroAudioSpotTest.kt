@@ -26,6 +26,16 @@ class NeroAudioSpotTest {
         c.reset()
         assertFalse(c.claimForCurrentTrack(500_000L))
     }
+    @Test fun videoAndAudioShareCooldown(){
+        val c=NeroAudioSpotCadence()
+        assertTrue(c.claimForCurrentVideo(100L))
+        assertFalse(c.claimForCurrentVideo(101L))
+        repeat(3){c.complete()}
+        assertFalse(c.claimForCurrentTrack(480_099L))
+        assertTrue(c.claimForCurrentTrack(480_100L))
+        assertFalse(c.claimForCurrentVideo(480_101L))
+        assertTrue(c.claimForCurrentVideo(960_100L))
+    }
     @Test fun gateRespectsAccountPremiumAndUnknown(){
         val g=NeroAudioSpotGate()
         g.reset("a")
