@@ -20,4 +20,20 @@ class NeroEmbeddedVideoTest {
         assertTrue(html.contains("onAutoplayBlocked"))
         assertFalse(html.contains("location.href"))
     }
+    @Test fun videoStartsAtCurrentAudioPosition(){
+        assertEquals(22L,neroEmbeddedVideoStartSeconds(22_499L))
+        assertEquals(0L,neroEmbeddedVideoStartSeconds(-100L))
+        assertEquals(Int.MAX_VALUE.toLong(),neroEmbeddedVideoStartSeconds(Long.MAX_VALUE))
+        val html=requireNotNull(neroEmbeddedVideoHtml("AbCdEf123_-",22_499L))
+        assertTrue(html.contains("playsinline:1,start:22,origin:location.origin"))
+    }
+    @Test fun nativeControlsUseOfficialPlayerApiWithoutBridge(){
+        val html=requireNotNull(neroEmbeddedVideoHtml("AbCdEf123_-",22_000L))
+        assertTrue(html.contains("officialPlayer.getCurrentTime()"))
+        assertTrue(html.contains("officialPlayer.getDuration()"))
+        assertTrue(html.contains("officialPlayer.getPlayerState()"))
+        assertTrue(html.contains("officialPlayer.pauseVideo()"))
+        assertTrue(html.contains("officialPlayer.seekTo(seconds,true)"))
+    }
+
 }
