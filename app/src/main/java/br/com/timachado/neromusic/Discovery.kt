@@ -230,7 +230,9 @@ internal fun DiscoveryScreen(offline: Boolean, canPlay: Boolean, searchOnly:Bool
         finally { busy = false }
     }
 
-    val feedAd=rememberNeroFeedAd(LocalNeroNativeFeedAds.current&&!offline&&!searchOnly)
+    val feed=rememberNeroFeedAd(LocalNeroNativeFeedAds.current&&!offline&&!searchOnly)
+    val feedAd=feed.ad
+    val directAd=rememberNeroDirectCampaign(neroDirectFallbackAllowed(LocalNeroDirectFeedAds.current&&!offline&&!searchOnly,feed.pending,feedAd!=null))
     LazyColumn(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Text(if(offline) "Downloads" else if(searchOnly) "Buscar músicas" else if(homeMode==NeroHomeMode.ACCOUNT) "Seu universo musical" else "Descubra novos sons",fontSize=25.sp,fontWeight=FontWeight.Bold)
@@ -245,6 +247,7 @@ internal fun DiscoveryScreen(offline: Boolean, canPlay: Boolean, searchOnly:Bool
                 }
             }
             if(feedAd!=null) item(key="nero_native_home_ad"){NeroNativeFeedCard(feedAd)}
+            else if(directAd!=null) item(key="nero_direct_home_ad"){NeroDirectCampaignCard(directAd)}
             if (!searchOnly) item {
                 when(homeMode){
                     NeroHomeMode.ACCOUNT->key(homeUid){NeroAccountTasteHome(canPlay=canPlay,onQueue=onNativeQueue,onSearch=onSearch,onOpen={showIntelligence=true})}
