@@ -21,6 +21,7 @@ import com.google.android.gms.ads.AdSize
 import com.google.android.gms.ads.AdView
 import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.MobileAds
+import com.google.android.gms.ads.RequestConfiguration
 import com.google.android.ump.ConsentInformation
 import com.google.android.ump.ConsentRequestParameters
 import com.google.android.ump.UserMessagingPlatform
@@ -39,6 +40,18 @@ private fun Context.neroActivity():Activity? = when(this){
 internal fun rememberNeroExternalAds(free:Boolean, canPrompt:Boolean):Boolean {
     if(!BuildConfig.NERO_ADMOB_ENABLED)return false
     val activity=LocalContext.current.neroActivity()?:return false
+    // A QA APK uses real unit IDs only on devices the SDK recognizes as test devices.
+    val qaEligible=remember(activity){
+        if(!BuildConfig.NERO_ADMOB_LIVE_QA)true
+        else try{
+            val ids=BuildConfig.NERO_ADMOB_QA_DEVICES.split(',').filter{it.isNotBlank()}
+            if(ids.isEmpty())false else {
+                MobileAds.setRequestConfiguration(RequestConfiguration.Builder().setTestDeviceIds(ids).build())
+                AdRequest.Builder().build().isTestDevice(activity)
+            }
+        }catch(_:Exception){false}
+    }
+    if(!qaEligible)return false
     val info=remember(activity){UserMessagingPlatform.getConsentInformation(activity)}
     val eligible by rememberUpdatedState(free&&canPrompt)
     var inFlight by remember(activity){mutableStateOf(false)}
@@ -97,7 +110,7 @@ internal fun NeroAdMobBanner(){
                 onDispose{ad.adListener=object:AdListener(){};ad.destroy()}
             }
             Column(horizontalAlignment=Alignment.CenterHorizontally){
-                if(loaded)Text(if(BuildConfig.NERO_ADMOB_TEST)"Publicidade de teste" else "Publicidade",style=MaterialTheme.typography.labelSmall)
+                if(loaded)Text(if(BuildConfig.NERO_ADMOB_TEST||BuildConfig.NERO_ADMOB_LIVE_QA)"Publicidade de teste" else "Publicidade",style=MaterialTheme.typography.labelSmall)
                 AndroidView(factory={ad},modifier=Modifier.width(320.dp).height(if(loaded)50.dp else 1.dp))
                 if(loaded)Spacer(Modifier.height(12.dp))
             }
