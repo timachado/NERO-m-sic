@@ -30,13 +30,18 @@ internal val LocalNeroNativeFeedAds = compositionLocalOf { false }
 internal fun neroNativeFeedAllowed(externalEligible:Boolean, destination:Int, unitId:String):Boolean =
     externalEligible && destination in setOf(1,3) && unitId.isNotBlank()
 
+internal data class NeroFeedAdLoad(val ad:NativeAd?=null,val pending:Boolean=false)
+
 // Keep the request outside the LazyColumn item to avoid requesting more ads as it scrolls.
 @Composable
-internal fun rememberNeroFeedAd(eligible:Boolean):NativeAd? {
+internal fun rememberNeroFeedAd(eligible:Boolean):NeroFeedAdLoad {
     val context=LocalContext.current
     val enabled=eligible&&BuildConfig.NERO_ADMOB_NATIVE.isNotBlank()
-    var ad by remember(context,enabled){mutableStateOf<NativeAd?>(null)}
+    var state by remember(context,enabled){mutableStateOf(NeroFeedAdLoad(pending=enabled))}
     val currentEligibility by rememberUpdatedState(enabled)
+    LaunchedEffect(enabled,state.pending){
+        if(enabled&&state.pending){kotlinx.coroutines.delay(10_000L);state=NeroFeedAdLoad()}
+    }
     DisposableEffect(context,enabled){
         var active=true
         var owned:NativeAd?=null
@@ -44,22 +49,22 @@ internal fun rememberNeroFeedAd(eligible:Boolean):NativeAd? {
             try{
                 AdLoader.Builder(context,BuildConfig.NERO_ADMOB_NATIVE)
                     .forNativeAd{ result ->
-                        if(!active||!currentEligibility){result.destroy()}
+                        if(!active||!currentEligibility||!state.pending){result.destroy()}
                         else {
                             owned?.destroy()
                             owned=result
-                            ad=result
+                            state=NeroFeedAdLoad(ad=result)
                         }
                     }
                     .withAdListener(object:AdListener(){
-                        override fun onAdFailedToLoad(error:LoadAdError){if(active)ad=null}
+                        override fun onAdFailedToLoad(error:LoadAdError){if(active)state=NeroFeedAdLoad()}
                     })
                     .withNativeAdOptions(NativeAdOptions.Builder()
                         .setVideoOptions(VideoOptions.Builder().setStartMuted(true).build())
                         .build())
                     .build()
                     .loadAd(AdRequest.Builder().build())
-            }catch(_:Exception){ad=null}
+            }catch(_:Exception){state=NeroFeedAdLoad()}
         }
         onDispose {
             active=false
@@ -67,7 +72,7 @@ internal fun rememberNeroFeedAd(eligible:Boolean):NativeAd? {
         }
     }
     // No stale creatives when membership or consent eligibility changes.
-    return if(enabled)ad else null
+    return if(enabled)state else NeroFeedAdLoad()
 }
 
 private fun Context.dp(value:Int):Int=(value*resources.displayMetrics.density+0.5f).toInt()
