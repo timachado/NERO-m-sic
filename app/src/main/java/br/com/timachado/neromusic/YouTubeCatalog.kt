@@ -88,15 +88,19 @@ internal fun YouTubePlayerScreen(hit:YouTubeHit,onBack:()->Unit){
                 settings.allowFileAccess=false
                 settings.allowContentAccess=false
                 settings.mixedContentMode=WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                settings.mediaPlaybackRequiresUserGesture=true
+                // This screen is opened by an explicit tap on Vídeo.
+                settings.mediaPlaybackRequiresUserGesture=false
                 webViewClient=object:WebViewClient(){
-                    override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean =
-                        request.isForMainFrame
+                    override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean {
+                        if(!request.isForMainFrame)return false
+                        val uri=request.url
+                        return uri.scheme!="https"||uri.host !in setOf("www.youtube.com","m.youtube.com","youtube.com","music.youtube.com")
+                    }
                 }
                 val id=hit.id
                 require(videoId.matches(id))
                 loadDataWithBaseURL("https://br.com.timachado.neromusic/",
-                    "<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'><meta name='referrer' content='strict-origin-when-cross-origin'></head><body style='margin:0;background:black'><iframe style='border:0;width:100%;height:100vh;min-height:200px' src='https://www.youtube.com/embed/$id?playsinline=1' allow='encrypted-media; picture-in-picture' referrerpolicy='strict-origin-when-cross-origin'></iframe></body></html>",
+                    "<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'><meta name='referrer' content='strict-origin-when-cross-origin'></head><body style='margin:0;background:black'><iframe style='border:0;width:100%;height:100vh;min-height:200px' src='https://www.youtube.com/embed/$id?playsinline=1&amp;autoplay=1' allow='autoplay; encrypted-media; picture-in-picture' referrerpolicy='strict-origin-when-cross-origin'></iframe></body></html>",
                     "text/html","UTF-8",null)
             }
         },modifier=Modifier.fillMaxWidth().height(240.dp),onReset=null,onRelease={view->view.stopLoading();view.destroy()})
