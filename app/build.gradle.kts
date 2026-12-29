@@ -10,8 +10,8 @@ android {
         applicationId = "br.com.timachado.neromusic"
         minSdk = 26
         targetSdk = 35
-        versionCode = 306
-        versionName = "2.0.24"
+        versionCode = 307
+        versionName = "2.0.25"
         // Real AdMob identifiers supplied by the NERO publisher. Live ads remain off in CI.
         buildConfigField("boolean","NERO_AUDIO_SPOT_PILOT",(System.getenv("NERO_AUDIO_SPOT_PILOT")=="true").toString())
         val adTest = System.getenv("NERO_ADMOB_TEST") == "true"
@@ -22,6 +22,10 @@ android {
         buildConfigField("boolean","NERO_ADMOB_TEST",adTest.toString())
         val bannerId = if(adLive) "ca-app-pub-8629466747275998/6372633239" else "ca-app-pub-3940256099942544/6300978111"
         val interstitialId = if(adLive) "ca-app-pub-8629466747275998/3098556452" else "ca-app-pub-3940256099942544/1033173712"
+        val liveNativeId = System.getenv("NERO_ADMOB_NATIVE_UNIT").orEmpty().trim()
+        require(liveNativeId.isEmpty() || Regex("ca-app-pub-8629466747275998/[0-9]{10}").matches(liveNativeId)) { "Invalid publisher native ad unit" }
+        val nativeId = if(adTest) "ca-app-pub-3940256099942544/2247696110" else if(adLive) liveNativeId else ""
+        buildConfigField("String","NERO_ADMOB_NATIVE","\""+nativeId+"\"")
         buildConfigField("String","NERO_ADMOB_BANNER","\""+bannerId+"\"")
         buildConfigField("String","NERO_ADMOB_INTERSTITIAL","\""+interstitialId+"\"")
         buildConfigField("boolean", "FULL_FEATURES", "true")
