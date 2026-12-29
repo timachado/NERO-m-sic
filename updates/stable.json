@@ -2,10 +2,10 @@
   "applicationId": "br.com.timachado.neromusic",
   "channel": "stable",
   "published": true,
-  "versionCode": 291,
-  "versionName": "2.0.9",
-  "downloadUrl": "https://github.com/timachado/NERO-m-sic/releases/download/v2.0.9/NERO-Music.apk",
-  "sha256": "9c44c22b4e2e14cbe5e711f92acfa2be9620d8c7c7a26816dbfa2044cc56cbe7",
-  "publishedAt": "2026-12-25T00:06:57Z",
-  "releaseNotes": "Atualização de estabilidade da reprodução.\n\n• Correção da continuidade automática entre faixas, validada pelo usuário.\n• Preservação da pausa manual, foco de áudio e temporizador.\n• Melhorias nos diagnósticos de áudio e vídeo.\n"
+  "versionCode": 311,
+  "versionName": "2.0.29",
+  "downloadUrl": "https://github.com/timachado/NERO-m-sic/releases/download/v2.0.29/NERO-Music.apk",
+  "sha256": "b5dcb41a258073f7b91a9ebe2ebde26a2bea901ce03eeaa4131e01e5440c94a6",
+  "publishedAt": "2026-12-29T17:57:49Z",
+  "releaseNotes": "# NERO Music 2.0.29\n\n• Atualização comercial com publicidade híbrida para o plano Free.\n• Integração AdMob com blocos reais e suporte a campanhas próprias.\n• NERO Premium sem anúncios do NERO: mensal R$ 12,90, trimestral R$ 29,90 e anual R$ 99,90.\n• Melhorias na alternância entre música e vídeo no player interno.\n• Correções de estabilidade e continuidade de reprodução.\n\nDisponibilidade dos anúncios AdMob depende da aprovação e veiculação do Google.\n"
 }
