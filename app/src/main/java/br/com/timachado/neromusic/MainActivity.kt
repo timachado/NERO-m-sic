@@ -341,21 +341,40 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
     var fullPlayer by rememberSaveable { mutableStateOf(false) }
     var embeddedVideo by remember { mutableStateOf<YouTubeHit?>(null) }
     var embeddedOwner by remember { mutableStateOf<String?>(null) }
-    var resumeAudioFor by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(fullPlayer,foreground,nowId,embeddedVideo){
-        if(embeddedVideo!=null&&(!fullPlayer||!foreground||nowId!=embeddedOwner))embeddedVideo=null
+    var embeddedSession by remember { mutableStateOf<NeroEmbeddedVideoSession?>(null) }
+    var resumeAudioFor by remember { mutableStateOf<Pair<String,Long>?>(null) }
+    fun closeEmbeddedVideo(resume:Boolean){
+        val expected=embeddedOwner
+        val session=embeddedSession
+        if(resume&&embeddedVideo!=null&&expected!=null){
+            resumeAudioFor=expected to (session?.positionMs?:pos)
+        }else resumeAudioFor=null
+        embeddedVideo=null;embeddedSession=null;embeddedOwner=null
     }
-    LaunchedEffect(embeddedVideo,resumeAudioFor){
-        val expected=resumeAudioFor
-        if(embeddedVideo==null&&expected!=null){
+    LaunchedEffect(fullPlayer,foreground,nowId,embeddedVideo){
+        if(embeddedVideo!=null&&(!fullPlayer||!foreground||nowId!=embeddedOwner))closeEmbeddedVideo(false)
+    }
+    LaunchedEffect(embeddedVideo,resumeAudioFor,foreground){
+        val request=resumeAudioFor
+        if(embeddedVideo==null&&request!=null){
+            // Allow the WebView to be released and its audio focus to return.
+            delay(180L)
+            if(foreground)controller?.let{p->
+                if(p.isConnected&&p.currentMediaItem?.mediaId==request.first&&!p.isPlayingAd&&p.isCommandAvailable(Player.COMMAND_PLAY_PAUSE)){
+                    if(NeroPlaybackAccess.allowed()&&p.isCurrentMediaItemSeekable&&p.duration>0&&p.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)){
+                        p.seekTo(request.second.coerceIn(0L,(p.duration-1000L).coerceAtLeast(0L)))
+                    }
+                    if(p.playbackState==Player.STATE_IDLE&&p.isCommandAvailable(Player.COMMAND_PREPARE))p.prepare()
+                    p.play()
+                }
+            }
             resumeAudioFor=null
-            controller?.let{p->if(p.isConnected&&p.currentMediaItem?.mediaId==expected&&!p.isPlayingAd)p.play()}
         }
     }
     DisposableEffect(controller,embeddedVideo){
         val p=controller
         val listener=object:Player.Listener{
-            override fun onPlayWhenReadyChanged(playWhenReady:Boolean,reason:Int){if(playWhenReady)embeddedVideo=null}
+            override fun onPlayWhenReadyChanged(playWhenReady:Boolean,reason:Int){if(playWhenReady&&embeddedVideo!=null)closeEmbeddedVideo(false)}
         }
         if(embeddedVideo!=null)p?.addListener(listener)
         onDispose{p?.removeListener(listener)}
@@ -367,7 +386,7 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
     var showQueue by remember { mutableStateOf(false) }
     var playerArtist by remember{mutableStateOf<String?>(null)}
     var playerAlbum by remember{mutableStateOf<NativeCollection?>(null)}
-    BackHandler(embeddedVideo!=null || fullPlayer || showAccount || showEq || showLyrics || showQueue || tab==5) { if(embeddedVideo!=null) embeddedVideo=null else if(showQueue) showQueue = false else if(showLyrics) showLyrics = false else if(showEq) showEq = false else if(showAccount) showAccount = false else if(fullPlayer) fullPlayer = false else if(tab==5) tab=premiumReturnTab }
+    BackHandler(embeddedVideo!=null || fullPlayer || showAccount || showEq || showLyrics || showQueue || tab==5) { if(embeddedVideo!=null) closeEmbeddedVideo(true) else if(showQueue) showQueue = false else if(showLyrics) showLyrics = false else if(showEq) showEq = false else if(showAccount) showAccount = false else if(fullPlayer) fullPlayer = false else if(tab==5) tab=premiumReturnTab }
     val filtered = remember(tracks, tab, query, favorites) {
         tracks.filter { t -> (tab != 2 || t.id.toString() in favorites) &&
             (tab != 1 || t.title.contains(query, true) || t.artist.contains(query, true) || t.album.contains(query,true) || t.genre.contains(query,true)) }
@@ -538,7 +557,7 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
                 track=currentTrack,remoteCover=nowOpenRef?.coverUrl,shareRef=nowOpenRef,title=title,artist=artist,position=pos,duration=duration,playing=playRequested,mediaId=nowId,origin=nowOrigin,
                 offlineTrack=nowOpenRef?.openAudio,offlineState=offlineState,onNativeSave={hit->if(!NeroPlaybackAccess.allowed())openPremiumOffer()else if(!nativeOfflineAuthorized(hit))android.widget.Toast.makeText(context,"Esta música está disponível para ouvir online.",android.widget.Toast.LENGTH_SHORT).show()else radioScope.launch{offlineManager.saveNative(hit)}},onOfflineSave={t->if(!NeroPlaybackAccess.allowed())openPremiumOffer()else radioScope.launch{offlineManager.save(t)}},onOfflineOpen={fullPlayer=false;tab=4},
                 videoPlayer=controller,videoMode=videoMode,pipSupported=pipSupported,onPip={if(!onPip())android.widget.Toast.makeText(context,"Janela flutuante indisponível. Confira a permissão no Android.",android.widget.Toast.LENGTH_SHORT).show()},canVideo=NativeMusicCatalog.enabled&&nowOpenRef?.let(::musicHitFromRef)!=null,
-                embeddedVideo=embeddedVideo,embeddedAudioPaused=!playing&&!playRequested,
+                embeddedVideo=embeddedVideo,embeddedSession=embeddedSession,embeddedAudioPaused=!playing&&!playRequested,
                 videoQuality=videoQuality,onVideoQuality={quality->controller?.let{p->
                     val item=p.currentMediaItem
                     if(item!=null&&item.isNeroVideo()&&quality!=item.videoQuality()){
@@ -551,16 +570,18 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
                     val item=p.currentMediaItem
                     val hit=nowOpenRef?.let(::musicHitFromRef)
                     if(embeddedVideo!=null){
-                        resumeAudioFor=embeddedOwner?.takeIf{it==item?.mediaId}
-                        embeddedVideo=null
+                        closeEmbeddedVideo(true)
                     }else if(item!=null&&item.isNeroVideo()){
                         p.sendCustomCommand(NeroMediaActions.switchVideo,Bundle().apply{
                             putString("mediaId",item.mediaId);putBoolean("video",false);putInt("quality",0)
                         })
                     }else if(item!=null&&hit!=null&&!p.isPlayingAd){
+                        val selected=YouTubeHit(hit.id,title,artist)
+                        resumeAudioFor=null
                         embeddedOwner=item.mediaId
+                        embeddedSession=NeroEmbeddedVideoSession(selected,p.contentPosition.coerceAtLeast(0L))
                         p.pause()
-                        embeddedVideo=YouTubeHit(hit.id,title,artist)
+                        embeddedVideo=selected
                     }
                 }},
                 onOriginClick={origin->when(origin.kind){
@@ -574,7 +595,7 @@ private fun NeroApp(incomingShare:String?,shareRevision:Int,onShareClosed:()->Un
                 }},onOpenAlbum={playerAlbum=it},onExploreArtist={term->playerArtist=term},
                 onRelatedQueue={queue,index->controller?.let{p->if(queue.isNotEmpty()){p.shuffleModeEnabled=false;p.repeatMode=Player.REPEAT_MODE_OFF;p.setMediaItems(queue,index,0L);p.prepare();p.play()}}},
                 favorite=nowId in favorites||onlineFavorites.getOrDefault(emptyList()).any{it.id==nowOpenRef?.id},shuffle=shuffle,repeat=repeat,ready=controller!=null,error=playbackError,nextAvailable=nextAvailable,
-                onClose={embeddedVideo=null;fullPlayer=false},onFavorite={if(currentTrack!=null)toggle(nowId) else nowOpenRef?.let{toggleOnline(it)}},
+                onClose={if(embeddedVideo!=null)closeEmbeddedVideo(true);fullPlayer=false},onFavorite={if(currentTrack!=null)toggle(nowId) else nowOpenRef?.let{toggleOnline(it)}},
                 savedPlaylists=savedDestinations,canSave=currentTrack!=null||nowOpenRef!=null,onSave={if(currentTrack!=null)addLocal=currentTrack else addOnline=nowOpenRef},
                 onSeek={if(NeroPlaybackAccess.allowed())controller?.seekTo(it)},onPlayPause={controller?.let(::toggleNeroPlayback)},onRetry={controller?.let(::retryNeroPlayback)},
                 onPrevious={if(NeroPlaybackAccess.allowed())controller?.let{neroQueueStep(it,false)}},onNext={controller?.let{neroQueueStep(it,true)}} ,
