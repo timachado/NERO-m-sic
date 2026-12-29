@@ -10,8 +10,8 @@ android {
         applicationId = "br.com.timachado.neromusic"
         minSdk = 26
         targetSdk = 35
-        versionCode = 300
-        versionName = "2.0.18"
+        versionCode = 301
+        versionName = "2.0.19"
         // Real AdMob identifiers supplied by the NERO publisher. Live ads remain off in CI.
         buildConfigField("boolean","NERO_AUDIO_SPOT_PILOT",(System.getenv("NERO_AUDIO_SPOT_PILOT")=="true").toString())
         val adTest = System.getenv("NERO_ADMOB_TEST") == "true"
