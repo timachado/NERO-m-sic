@@ -10,8 +10,8 @@ android {
         applicationId = "br.com.timachado.neromusic"
         minSdk = 26
         targetSdk = 35
-        versionCode = 311
-        versionName = "2.0.29"
+        versionCode = 312
+        versionName = "2.0.30"
         // Demo CI remains isolated. Live QA and commercial activation require explicit configuration.
         buildConfigField("boolean","NERO_AUDIO_SPOT_PILOT",(System.getenv("NERO_AUDIO_SPOT_PILOT")=="true").toString())
         val adTest = System.getenv("NERO_ADMOB_TEST") == "true"
@@ -104,7 +104,7 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     // Keep the player, UI and session on the same stable release.
-    val media3Version = "1.11.2"
+    val media3Version = "1.12.0-rc02"
     implementation("androidx.media3:media3-exoplayer:$media3Version")
     implementation("androidx.media3:media3-session:$media3Version")
     implementation("androidx.media3:media3-ui:$media3Version")
